@@ -57,7 +57,7 @@ build:
         exit 0
     fi
 
-    diff="$(nix-diff-summary)"
+    diff="$(nix-diff-summary HEAD)"
 
     git commit --template=<(echo "feat(nix): Update configuration"; echo; echo "$diff")
 

@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # nix-diff-summary: Static derivation diffing across the fleet.
+# Usage: nix-diff-summary [BASE_REF]  (default origin/main; `just build` passes HEAD)
 set -euo pipefail
 
 BASE_REF="${1:-origin/main}"
+BASE_REV=$(git rev-parse --verify "$BASE_REF^{commit}")
 DIFF_DIR="${DIFF_DIR:-$(mktemp -d)}"
 mkdir -p "$DIFF_DIR"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
 # 1. Discover canonical configurations (OS takes precedence over standalone HM for same host)
+#    Each entry: { drv = <toplevel drvPath>; pkgs = { <pname> = <version>; } } for explicitly installed packages
 echo "[INF] Discovering configurations..." >&2
 FLAKE_DIR=$(pwd)
 EXPR="
@@ -19,19 +22,23 @@ let
   hmFiltered = builtins.listToAttrs (builtins.concatMap (n: 
     if builtins.elem (splitAt n) osHosts then [] else [{ name = n; value = f.homeConfigurations.\${n}; }]
   ) (builtins.attrNames f.homeConfigurations));
-  
-  # Helper to get nested attributes from a list of strings
-  getAttrPath = path: set: builtins.foldl' (s: p: s.\${p}) set path;
-  
-  get = c: p: builtins.mapAttrs (n: v: (getAttrPath p v).drvPath) c;
+
+  pkgMap = ps: builtins.listToAttrs (map (p:
+    let d = builtins.parseDrvName p.name; in { name = p.pname or d.name; value = p.version or d.version; }
+  ) ps);
+  hmPkgs = c: builtins.concatMap (u: u.home.packages) (builtins.attrValues (c.home-manager.users or { }));
+  osEntry = c: top: { drv = top.drvPath; pkgs = pkgMap (c.environment.systemPackages ++ hmPkgs c); };
 in {
-  darwin = get f.darwinConfigurations [\"system\"];
-  nixos = get f.nixosConfigurations [\"config\" \"system\" \"build\" \"toplevel\"];
-  hm = get hmFiltered [\"activationPackage\"];
+  darwin = builtins.mapAttrs (n: v: osEntry v.config v.system) f.darwinConfigurations;
+  nixos = builtins.mapAttrs (n: v: osEntry v.config v.config.system.build.toplevel) f.nixosConfigurations;
+  hm = builtins.mapAttrs (n: v: { drv = v.activationPackage.drvPath; pkgs = pkgMap v.config.home.packages; }) hmFiltered;
 }"
 
 CUR=$(nix eval --impure --json --expr "$EXPR")
-OLD=$(nix eval --impure --json --expr "${EXPR//$FLAKE_DIR/git+file://$FLAKE_DIR?ref=$BASE_REF}" 2>/dev/null || echo "{}")
+OLD=$(nix eval --impure --json --expr "${EXPR//$FLAKE_DIR/git+file://$FLAKE_DIR?rev=$BASE_REV}" 2>/dev/null) || {
+  echo "[WRN] Could not evaluate $BASE_REF ($BASE_REV), nothing to compare against" >&2
+  OLD="{}"
+}
 
 # Calculate total comparable targets
 NUM=$(jq -n --argjson cur "$CUR" --argjson old "$OLD" '
@@ -83,8 +90,8 @@ filter_diff_output() {
       continue
     fi
 
-    # Skip Rust crate library sources
-    if [[ "$key_lower" == *"crate-"* ]]; then
+    # Skip Rust crate library sources, and *-src that mirror their package (cargo-src-X / cargo-package-X, clang-src / clang)
+    if [[ "$key_lower" == *"crate-"* || "$key_lower" == "cargo-src-"* || "$key_lower" == *"-src" ]]; then
       continue
     fi
 
@@ -110,7 +117,7 @@ filter_diff_output() {
 
         # Check unwanted version patterns
         local skip_ver=0
-        for pat in "-go-modules" "-vendor" ".tgz" ".tar." "-cargo-deps" "-cargo-vendor" "-source" ".patch"; do
+        for pat in "-go-modules" "-vendor" ".tgz" ".tar." "-cargo-deps" "-cargo-vendor" "-source" ".patch" ".cabal"; do
           if [[ "$item_lower" == *"$pat"* ]]; then
             skip_ver=1
             break
@@ -143,8 +150,9 @@ filter_diff_output() {
       local clean_new
       clean_new=$(filter_versions "$new_part")
 
-      if [[ -n "$clean_old" || -n "$clean_new" ]]; then
-        echo "$key: $clean_old → $clean_new"
+      # A side emptied by the filters means nothing relevant on that side
+      if [[ "${clean_old:-∅}" != "∅" || "${clean_new:-∅}" != "∅" ]]; then
+        echo "$key: ${clean_old:-∅} → ${clean_new:-∅}"
       fi
     elif [[ "$val" == *" added" ]]; then
       local part="${val% added}"
@@ -171,56 +179,86 @@ filter_diff_output() {
   done
 }
 
-# 2. Collect diffs into a unified JSON
+# 2. Collect explicit package and dependency changes into { "pkg": { "label": "change" } }
 echo "{}" >"$TMP/data.json"
+echo "{}" >"$TMP/deps.json"
 VALID_LABELS=()
 
-# Process each configuration
-for row in $(echo "$CUR" | jq -r 'to_entries[] | .key as $t | .value | to_entries[] | "\($t)/\(.key)|\(.value)"'); do
-  LABEL="${row%%|*}"
-  TYPE="${LABEL%%/*}"
-  NAME="${LABEL#*/}"
-  SAFE_NAME="${LABEL//\//_}"
-  FILE="$DIFF_DIR/$SAFE_NAME.diff"
+for row in $(echo "$CUR" | jq -r 'to_entries[] | .key as $t | .value | keys[] | "\($t)/\(.)"'); do
+  TYPE="${row%%/*}"
+  NAME="${row#*/}"
+  FILE="$DIFF_DIR/${row//\//_}.diff"
 
-  OLD_DRV=$(echo "$OLD" | jq -r --arg t "$TYPE" --arg n "$NAME" ".[\$t][\$n] // empty")
-  [[ -z "$OLD_DRV" ]] && continue
+  OLD_ENTRY=$(echo "$OLD" | jq -c --arg t "$TYPE" --arg n "$NAME" '.[$t][$n] // empty')
+  [[ -z "$OLD_ENTRY" ]] && continue
+  CUR_ENTRY=$(echo "$CUR" | jq -c --arg t "$TYPE" --arg n "$NAME" '.[$t][$n]')
 
-  VALID_LABELS+=("$LABEL")
+  VALID_LABELS+=("$row")
 
+  # Explicitly installed packages: compare pname -> version maps
+  jq -n --arg l "$row" --argjson o "$OLD_ENTRY" --argjson c "$CUR_ENTRY" --slurpfile d "$TMP/data.json" '
+    def v: if . == "" then "ε" else . end;
+    $o.pkgs as $op | $c.pkgs as $cp |
+    reduce (($op + $cp) | keys[]) as $k ($d[0];
+      if ($op | has($k) | not) then .[$k][$l] = "\($cp[$k] | v) added"
+      elif ($cp | has($k) | not) then .[$k][$l] = "\($op[$k] | v) removed"
+      elif $op[$k] != $cp[$k] then .[$k][$l] = "\($op[$k] | v) → \($cp[$k] | v)"
+      else . end)
+  ' >"$TMP/t.json" && mv "$TMP/t.json" "$TMP/data.json"
+
+  # Dependencies: full closure diff (cached in DIFF_DIR)
   if [[ ! -f "$FILE" ]]; then
-    echo "[INF] Processing $LABEL..." >&2
-    nix store diff-closures "$OLD_DRV" "${row#*|}" |
-      sed -E 's/[0-9a-z]{32}-//g; /[ε∅] → [ε∅]/d; /^source:/d; s/^[[:space:]]*//' |
+    echo "[INF] Processing $row..." >&2
+    nix store diff-closures "$(echo "$OLD_ENTRY" | jq -r .drv)" "$(echo "$CUR_ENTRY" | jq -r .drv)" |
+      # Strip colours and closure sizes: they differ per configuration and hide identical changes
+      sed -E 's/\x1b\[[0-9;]*m//g; s/(, )?[+-]?[0-9.]+ [KMGT]?i?B$//; s/[0-9a-z]{32}-//g; s/\.drv(,| |$)/\1/g; /[ε∅] → [ε∅]/d; /^source:/d; /: *$/d; s/^[[:space:]]*//' |
       filter_diff_output >"$FILE"
   fi
-  [[ ! -s "$FILE" ]] && continue
-
-  # Merge diff lines into JSON: { "pkg": { "label": "change" } }
-  jq --arg l "$LABEL" --rawfile d "$FILE" '
+  jq --arg l "$row" --rawfile d "$FILE" '
       reduce ($d | split("\n")[] | select(. != "")) as $i (.;
         ($i | split(": ")) as $p | .[$p[0]][$l] = $p[1]
       )
-    ' "$TMP/data.json" >"$TMP/t.json" && mv "$TMP/t.json" "$TMP/data.json"
+    ' "$TMP/deps.json" >"$TMP/t.json" && mv "$TMP/t.json" "$TMP/deps.json"
 done
+
+# Skip dependencies already listed as explicit packages
+jq --slurpfile e "$TMP/data.json" 'with_entries(select(.key as $k | $e[0] | has($k) | not))' "$TMP/deps.json" >"$TMP/t.json" &&
+  mv "$TMP/t.json" "$TMP/deps.json"
 
 # 3. Output Markdown summary
 echo "## Nix Package Changes"
 [[ $NUM -eq 0 ]] && echo "No matching configurations found for $BASE_REF." && exit 0
 
-echo -e "\n### All"
-# Show packages present in all configurations with the exact same change
-jq -r --argjson n "$NUM" '
-  to_entries[] | 
-  select(.value | length == $n and (to_entries | map(.value) | unique | length == 1)) | 
-  "- \(.key): \(.value | to_entries[0].value)"
-' "$TMP/data.json" | sort -u | sed '/^$/d' || echo "_None._"
+# A change is "All" when every configuration has the exact same change
+ALL_FILTER='(.value | length == $n and (to_entries | map(.value) | unique | length == 1))'
 
+# Print "pkg: change" lines of a JSON file for a label ("" = changes shared by all configurations)
+changes() {
+  if [[ -z "$2" ]]; then
+    jq -r --argjson n "$NUM" "to_entries[] | select($ALL_FILTER) | \"\(.key): \(.value | to_entries[0].value)\"" "$1"
+  else
+    jq -r --arg l "$2" --argjson n "$NUM" "to_entries[] | select(($ALL_FILTER | not) and (.value | has(\$l))) | \"\(.key): \(.value[\$l])\"" "$1"
+  fi | sort -f
+}
+
+# Explicit packages listed, dependencies collapsed
+section() {
+  local explicit deps
+  explicit=$(changes "$TMP/data.json" "$2")
+  deps=$(changes "$TMP/deps.json" "$2")
+  [[ -z "$explicit$deps" ]] && return
+  echo -e "\n### $1"
+  [[ -n "$explicit" ]] && sed 's/^/- /' <<<"$explicit"
+  [[ -z "$deps" ]] && return
+  echo -e "\n<details><summary>Dependency changes ($(grep -c . <<<"$deps"))</summary>\n"
+  sed 's/^/- /' <<<"$deps"
+  echo -e "\n</details>"
+}
+
+section All ""
 for L in "${VALID_LABELS[@]}"; do
-  echo -e "\n### Unique to $L"
-  jq -r --arg l "$L" '
-      to_entries[] | 
-      select(.value | length == 1 and has($l)) | 
-      "- \(.key): \(.value[$l])"
-    ' "$TMP/data.json" | sort -u | sed '/^$/d' || echo "_None._"
+  section "$L" "$L"
 done
+
+[[ $(jq length "$TMP/data.json") -eq 0 ]] && echo -e "\n_No explicitly installed packages changed._"
+exit 0
