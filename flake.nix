@@ -75,13 +75,6 @@
           isDarwin = false;
           isNixOS = true;
         };
-        "github-runner" = {
-          system = "x86_64-linux";
-          username = "runner";
-          homeDirectory = "/home/runner";
-          isDarwin = false;
-          isNixOS = false;
-        };
       };
 
       # Path to home-manager base directory
@@ -171,6 +164,7 @@
           inherit (info) system;
           modules = [
             ./nix/nixos/configuration.nix
+            ./nix/cachix.nix
             inputs.nixos-wsl.nixosModules.default
             home-manager.nixosModules.home-manager
             { nixpkgs.config.allowUnfree = true; }
@@ -188,6 +182,7 @@
           system = info.system;
           modules = [
             ./nix/darwin/configuration.nix
+            ./nix/cachix.nix
             {
               nixpkgs.hostPlatform = info.system;
               nixpkgs.config.allowUnfree = true;

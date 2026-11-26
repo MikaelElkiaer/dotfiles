@@ -1,9 +1,8 @@
 set shell := ["bash", "-c"]
 
 system_os := `uname`
-is_ci := env("GITHUB_ACTIONS", "false")
-hostname := if is_ci == "true" { "github-runner" } else { `hostname -s` }
-user := if is_ci == "true" { "runner" } else { `whoami` }
+hostname := `hostname -s`
+user := `whoami`
 is_nixos := `if [ -f /etc/NIXOS ]; then echo "true"; else echo "false"; fi`
 
 flake_target := if system_os == "Darwin" {
@@ -23,16 +22,6 @@ switch_cmd := if system_os == "Darwin" {
         "sudo nixos-rebuild switch --flake " + flake_target
     } else {
         "home-manager switch --flake " + flake_target
-    }
-}
-
-build_cmd := if system_os == "Darwin" {
-    "darwin-rebuild build --flake " + flake_target
-} else {
-    if is_nixos == "true" {
-        "nixos-rebuild build --flake " + flake_target
-    } else {
-        "home-manager build --flake " + flake_target
     }
 }
 
@@ -74,19 +63,16 @@ switch:
     @echo "[INF] Switching to new configuration for {{flake_target}}..."
     {{switch_cmd}}
 
-# Update root flake, then build/diff/commit
+# Update root flake, then diff/commit (CI's nix-build run is the build check)
 update:
     #!/usr/bin/env bash
     set -Eeuo pipefail
-    trap 'rm -f ./result ./diff' EXIT
+    trap 'rm -f ./diff' EXIT
 
     export NIX_CONFIG="${NIX_CONFIG:-access-tokens = github.com=$(gh auth token 2>/dev/null || echo '')}"
     
     echo "[INF] Updating root flake..."
     nix flake update
-    
-    echo "[INF] Building and checking for changes..."
-    {{build_cmd}}
     
     nix-diff-summary > ./diff
     
@@ -100,11 +86,11 @@ update:
     
     {{just_executable()}} _commit-or-amend "chore(deps): Update Nix dependencies" flake.lock
 
-# Update a custom package, then build/diff/commit
+# Update a custom package, then diff/commit (CI's nix-build run is the build check)
 update-package package:
     #!/usr/bin/env bash
     set -Eeuo pipefail
-    trap 'rm -f ./result ./diff' EXIT
+    trap 'rm -f ./diff' EXIT
 
     export NIX_CONFIG="${NIX_CONFIG:-access-tokens = github.com=$(gh auth token 2>/dev/null || echo '')}"
     
@@ -116,13 +102,6 @@ update-package package:
         exit 0
     fi
 
-    # The host config may not include this package (e.g. in CI), build it directly
-    echo "[INF] Building {{package}}..."
-    nix build --no-link ".#{{package}}"
-
-    echo "[INF] Building and checking for changes..."
-    {{build_cmd}}
-    
     nix-diff-summary > ./diff 2>/dev/null || git diff > ./diff
     
     if ! [ -s ./diff ]; then

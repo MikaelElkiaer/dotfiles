@@ -1,0 +1,117 @@
+name: Nix Build
+# Builds the fleet on matching runners: the build check for main and update PRs. The update workflows
+# dispatch it for their branches (GITHUB_TOKEN pushes don't trigger workflows), with `package` set for
+# custom-package PRs. Built paths go to Cachix, so `just switch` downloads instead of compiling.
+# - inert until repo variable CACHIX_CACHE_NAME and secret CACHIX_AUTH_TOKEN are set
+# - targets come from the flake: darwin/nixos systems + standalone home configs for other hosts,
+#   or only `package` on every system it supports
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      package:
+        description: "Build only this custom package (empty for all hosts)"
+        required: false
+        default: ""
+# Per ref, so concurrent PR checks don't replace each other; a newer push to a PR branch supersedes, main queues
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+permissions:
+  contents: read
+jobs:
+  discover:
+    name: Discover targets
+    if: vars.CACHIX_CACHE_NAME != ''
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: DeterminateSystems/nix-installer-action@2559b44fed7d4fc978e8dd0e379661afb8b73590 # main
+      - id: matrix
+        env:
+          PACKAGE: ${{ inputs.package }}
+        run: |
+          # `path:` flake refs carry no git rev, so outputs (e.g. darwin's configurationRevision) match across commits
+          # shortcut: unfree = explicit packages only; an unfree dependency of a free package would still be pushed
+          # shellcheck disable=SC2016 # Nix expression, not shell
+          targets=$(nix eval --json --impure --expr '
+            let
+              f = builtins.getFlake (toString ./.);
+              lib = f.inputs.nixpkgs.lib;
+              pkg = builtins.getEnv "PACKAGE";
+              unfree = ps: map (p: p.pname or p.name) (builtins.filter (p: p.meta.unfree or false) ps);
+              hmPkgs = c: builtins.concatLists (map (u: u.home.packages) (builtins.attrValues c.config.home-manager.users));
+              sysPkgs = c: c.config.environment.systemPackages ++ hmPkgs c;
+              systemHosts = builtins.attrNames (f.darwinConfigurations // f.nixosConfigurations);
+              # Standalone home configs only for hosts without a system config (which embeds home-manager)
+              standalone = n: !(builtins.elem (lib.last (lib.splitString "@" n)) systemHosts);
+              hosts = kind: attr: pkgsOf: keep: map (n: let c = f.${kind}.${n}; in {
+                system = c.pkgs.stdenv.hostPlatform.system;
+                target = "path:.#${kind}.\"${n}\".${attr}";
+                unfree = unfree (pkgsOf c);
+              }) (builtins.filter keep (builtins.attrNames f.${kind}));
+              supports = s: f.packages.${s} ? ${pkg} && lib.meta.availableOn (lib.systems.elaborate s) f.packages.${s}.${pkg};
+            in
+            if pkg != "" then
+              map (s: {
+                system = s;
+                target = "path:.#packages.${s}.${pkg}";
+                unfree = unfree [ f.packages.${s}.${pkg} ];
+              }) (builtins.filter supports (builtins.attrNames f.packages))
+            else
+              hosts "darwinConfigurations" "system" sysPkgs (_: true)
+              ++ hosts "nixosConfigurations" "config.system.build.toplevel" sysPkgs (_: true)
+              ++ hosts "homeConfigurations" "activationPackage" (c: c.config.home.packages) standalone')
+          matrix=$(jq -c '{
+            "aarch64-darwin": "macos-latest",
+            "x86_64-darwin": "macos-15-intel",
+            "x86_64-linux": "ubuntu-latest",
+            "aarch64-linux": "ubuntu-24.04-arm"
+          } as $runners
+          | if length == 0 then error("no targets") else . end
+          | {include: group_by(.system) | map({
+              system: .[0].system,
+              "runs-on": ($runners[.[0].system] // error("no runner for \(.[0].system)")),
+              targets: map(.target),
+              # Public cache: do not redistribute unfree packages
+              pushFilter: (map(.unfree[]) | unique | map(gsub("(?<c>[.+*?()\\[\\]{}|^$\\\\])"; "\\\(.c)"))
+                | if length == 0 then "" else "(\(join("|")))" end)
+            })}' <<<"$targets")
+          jq . <<<"$matrix"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+  build:
+    name: Build ${{ matrix.system }}
+    needs: discover
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.discover.outputs.matrix) }}
+    runs-on: ${{ matrix.runs-on }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: DeterminateSystems/nix-installer-action@2559b44fed7d4fc978e8dd0e379661afb8b73590 # main
+      - uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
+        with:
+          name: ${{ vars.CACHIX_CACHE_NAME }}
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          pushFilter: ${{ matrix.pushFilter }}
+      - name: Build uncached targets
+        env:
+          CACHE: https://${{ vars.CACHIX_CACHE_NAME }}.cachix.org
+          TARGETS: ${{ toJson(matrix.targets) }}
+        run: |
+          mapfile -t targets < <(jq -r '.[]' <<<"$TARGETS")
+          todo=()
+          for t in "${targets[@]}"; do
+            # Cachix pushes whole closures, so a cached output means nothing to build
+            if nix path-info --store "$CACHE" "$(nix eval --raw "$t.outPath")" &>/dev/null; then
+              echo "[INF] Cached: $t"
+            else
+              todo+=("$t")
+            fi
+          done
+          if (( ${#todo[@]} )); then
+            nix build --no-link --print-build-logs "${todo[@]}"
+          fi
