@@ -26,7 +26,6 @@
   home.stateVersion = "24.05";
 
   home.packages = with pkgs; [
-    atuin
     bat
     bats
     cargo
@@ -81,7 +80,6 @@
     kubeswitch
     lazygit
     lnav
-    navi
     ncurses
     nix-init
     nix-prefetch-git
@@ -146,10 +144,6 @@
       ".config/lazygit" = {
         recursive = true;
         source = config.lib.file.mkOutOfStoreSymlink "${dotfilesHome}/.config/lazygit";
-      };
-      ".config/navi" = {
-        recursive = true;
-        source = config.lib.file.mkOutOfStoreSymlink "${dotfilesHome}/.config/navi";
       };
       ".config/nvimpager" = {
         recursive = true;
