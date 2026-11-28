@@ -180,7 +180,7 @@ EOF
   fi
 fi
 
-# WARN: Also needed for atuin
+# WARN: Also needed for recall
 if ! [ -s ~/.bash-preexec.sh ]; then
   curl https://raw.githubusercontent.com/rcaloras/bash-preexec/master/bash-preexec.sh -o ~/.bash-preexec.sh
 fi
@@ -204,25 +204,15 @@ precmd_functions+=("__notify_end")
 # `delta` also uses this
 export BAT_THEME=base16
 
-# [navi](https://github.com/denisidoro/navi)
-if [ "$(command -v navi)" ]; then
-  # shellcheck source=/dev/null
-  source <(navi widget bash)
+# recall: history + snippets finder on ctrl-g (tools/recall)
+if [ "$(command -v recall)" ]; then
+  eval "$(recall init bash)"
 fi
 
 # detect WSL
 if [[ "$(uname --kernel-release)" =~ -WSL2$ ]]; then
   # [wslu](https://github.com/wslutilities/wslu)
   export BROWSER=explorer.exe
-fi
-
-# [atuin](https://github.com/atuinsh/atuin)
-if [ "$(command -v atuin)" ]; then
-  eval "$(atuin init bash --disable-up-arrow)"
-
-  if ! [ -d "$HOME/.local/share/atuin" ]; then
-    atuin import auto
-  fi
 fi
 
 # [dagger](https://github.com/dagger/dagger)

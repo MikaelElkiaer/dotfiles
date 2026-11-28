@@ -90,6 +90,7 @@
     pluto
     podman
     python3
+    recall
     ripgrep
     skopeo
     sofka
@@ -153,6 +154,9 @@
       ".config/nvimpager" = {
         recursive = true;
         source = config.lib.file.mkOutOfStoreSymlink "${dotfilesHome}/.config/nvimpager";
+      };
+      ".config/recall/snippets" = {
+        source = config.lib.file.mkOutOfStoreSymlink "${dotfilesHome}/../../snippets";
       };
       ".config/tmux" = {
         recursive = true;
