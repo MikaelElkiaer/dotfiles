@@ -23,7 +23,7 @@
     ];
     casks = [
       "1password-cli"
-      "alfred"
+      "alfred@5"
       "bettershot"
       "caffeine"
       "chainguard-dev/tap/chainctl"
