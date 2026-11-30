@@ -27,14 +27,15 @@ let
   pkgMap = ps: builtins.listToAttrs (map (p:
     let d = builtins.parseDrvName p.name; in { name = p.pname or d.name; value = p.version or d.version; }
   ) ps);
-  # Release notes: meta.changelog, else GitHub releases page, else homepage
+  # Release notes as { url; kind; }: meta.changelog, else GitHub releases page, else homepage
   link = p: let
     m = p.meta or { };
+    c = m.changelog or null;
     h = m.homepage or null;
   in
-    if builtins.isString (m.changelog or null) then m.changelog
-    else if builtins.isString h && builtins.match \"https://github.com/[^/]+/[^/]+\" h != null then h + \"/releases\"
-    else if builtins.isString h then h
+    if builtins.isString c then { url = c; kind = if builtins.match \".*/releases.*\" c != null then \"release\" else \"changelog\"; }
+    else if builtins.isString h && builtins.match \"https://github.com/[^/]+/[^/]+\" h != null then { url = h + \"/releases\"; kind = \"releases\"; }
+    else if builtins.isString h then { url = h; kind = \"homepage\"; }
     else null;
   linkMap = ps: builtins.listToAttrs (map (p:
     let r = builtins.tryEval (link p); d = builtins.parseDrvName p.name; in { name = p.pname or d.name; value = if r.success then r.value else null; }
@@ -241,27 +242,22 @@ jq --slurpfile e "$TMP/data.json" 'with_entries(select(.key as $k | $e[0] | has(
 # Release-notes links of the new packages, first non-null per package
 echo "$CUR" | jq 'reduce (.[][] | .links // {} | to_entries[] | select(.value != null)) as $e ({}; .[$e.key] //= $e.value)' >"$TMP/links.json"
 
-# PR rendering of "pkg: change" lines: release-notes link, colour by semver bump (LaTeX, GitHub only)
+# PR rendering of "pkg: change" lines: "!" on potentially breaking updates, release-notes link as a citation
 cat >"$TMP/pr.jq" <<'JQ'
-def esc: gsub("\\\\"; "") | gsub("(?<c>[_%#&${}])"; "\\\(.c)");
-def side: if . == "∅" then "\\emptyset" else "\\text{\(esc)}" end;
 def parts: ltrimstr("v") | [splits("[.+-]")];
 def num: test("^[0-9]+$");
-def bump($a; $b):
-  if $a == "∅" then "blue"
-  elif $b == "∅" or ($a | contains(",")) or ($b | contains(",")) then "gray"
+# Major bump, or minor bump of a 0.x version (semver: anything may break before 1.0)
+def breaking($a; $b):
+  if $a == "∅" or $b == "∅" or ($a | contains(",")) or ($b | contains(",")) then false
   else ($a | parts) as $x | ($b | parts) as $y
     | ([range(0; [($x | length), ($y | length)] | max) | select($x[.] != $y[.])] | first) as $i
-    | if $i == null or (($x[$i] // "0" | num) and ($y[$i] // "0" | num) | not) then "gray"
-      elif $i == 0 then "red" elif $i == 1 then "orange" else "green" end
+    | $i != null and ($x[$i] // "0" | num) and ($y[$i] // "0" | num)
+      and ($i == 0 or ($i == 1 and $x[0] == "0"))
   end;
 capture("^(?<k>[^:]+): (?<v>.*)$")
-| (if $links[0][.k] then "[\(.k)](\($links[0][.k]))" else .k end) as $name
-| (if (.v | test(" → ")) then (.v | split(" → ")) as [$a, $b] | "$\\color{\(bump($a; $b))}\($a | side) \\to \($b | side)$"
-   elif (.v | endswith(" added")) then "$\\color{blue}\(.v | rtrimstr(" added") | side) \\text{ added}$"
-   elif (.v | endswith(" removed")) then "$\\color{gray}\(.v | rtrimstr(" removed") | side) \\text{ removed}$"
-   else .v end) as $change
-| "- \($name): \($change)"
+| (if (.v | test(" → ")) then (.v | split(" → ")) as [$a, $b] | if breaking($a; $b) then "!" else "" end else "" end) as $bang
+| ($links[0][.k] | if . then " <sup>[\(.kind)](\(.url))</sup>" else "" end) as $cite
+| "- \(.k): \(.v)\($bang)\($cite)"
 JQ
 
 # 3. Output Markdown summary
@@ -313,5 +309,5 @@ render() {
 }
 
 render commit
-# PR body (where <details> collapses and LaTeX renders) only when asked for
+# PR body (where <details> collapses) only when asked for
 if [[ -n "${PR_BODY:-}" ]]; then render pr >"$PR_BODY"; fi
