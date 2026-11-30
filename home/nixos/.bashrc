@@ -204,7 +204,7 @@ precmd_functions+=("__notify_end")
 # `delta` also uses this
 export BAT_THEME=base16
 
-# recall: history + snippets finder on ctrl-g (tools/recall)
+# recall: history + snippets finder on ctrl-r (tools/recall)
 if [ "$(command -v recall)" ]; then
   eval "$(recall init bash)"
 fi

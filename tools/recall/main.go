@@ -11,7 +11,7 @@ import (
 
 const usage = `usage: recall <command>
 
-  init bash          print the bash hook (history recording + ctrl-g finder)
+  init bash          print the bash hook (history recording + ctrl-r finder)
   pick [-line L] [-point N]
                      open the finder for the command under the cursor; prints
                      "run|edit", the new cursor position, then the new line

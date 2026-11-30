@@ -1,8 +1,8 @@
 package main
 
-// bashInit records history in pure bash (no process per prompt) and binds ctrl-g to the finder.
+// bashInit records history in pure bash (no process per prompt) and binds ctrl-r to the finder.
 // Requires bash >= 5 (EPOCHREALTIME) and bash-preexec sourced beforehand.
-const bashInit = `# recall: history recording + ctrl-g finder
+const bashInit = `# recall: history recording + ctrl-r finder
 if ! declare -F __bp_install >/dev/null; then
   echo "recall: bash-preexec must be sourced before 'recall init bash'" >&2
 else
@@ -32,7 +32,7 @@ else
   preexec_functions+=(__recall_preexec)
   precmd_functions+=(__recall_precmd)
 
-  # bind -x can't accept-line itself, so ctrl-g is a macro: run the widget, then \C-x\C-j,
+  # bind -x can't accept-line itself, so ctrl-r is a macro: run the widget, then \C-x\C-j,
   # which the widget rebinds to accept-line (run) or a no-op (edit / cancel).
   __recall_widget() {
     local out
@@ -45,6 +45,6 @@ else
     return 0
   }
   bind -x '"\C-x\C-g": __recall_widget'
-  bind '"\C-g": "\C-x\C-g\C-x\C-j"'
+  bind '"\C-r": "\C-x\C-g\C-x\C-j"'
 fi
 `
