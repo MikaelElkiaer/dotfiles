@@ -3,7 +3,9 @@ package main
 // bashInit records history in pure bash (no process per prompt) and binds ctrl-r to the finder.
 // Requires bash >= 5 (EPOCHREALTIME) and bash-preexec sourced beforehand.
 const bashInit = `# recall: history recording + ctrl-r finder
-if ! declare -F __bp_install >/dev/null; then
+if [[ -z ${EPOCHREALTIME-} ]]; then
+  echo "recall: needs bash >= 5, this is $BASH $BASH_VERSION; history is not recorded" >&2
+elif ! declare -F __bp_install >/dev/null; then
   echo "recall: bash-preexec must be sourced before 'recall init bash'" >&2
 else
   RECALL_SESSION="$$-$EPOCHSECONDS-$RANDOM"
