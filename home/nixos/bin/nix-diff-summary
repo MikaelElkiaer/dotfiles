@@ -242,7 +242,7 @@ jq --slurpfile e "$TMP/data.json" 'with_entries(select(.key as $k | $e[0] | has(
 # Release-notes links of the new packages, first non-null per package
 echo "$CUR" | jq 'reduce (.[][] | .links // {} | to_entries[] | select(.value != null)) as $e ({}; .[$e.key] //= $e.value)' >"$TMP/links.json"
 
-# PR rendering of "pkg: change" lines: "!" on potentially breaking updates, release-notes link as a citation
+# PR rendering of "pkg: change" lines: ❗ on potentially breaking updates, release-notes link as a citation
 cat >"$TMP/pr.jq" <<'JQ'
 def parts: ltrimstr("v") | [splits("[.+-]")];
 def num: test("^[0-9]+$");
@@ -255,7 +255,7 @@ def breaking($a; $b):
       and ($i == 0 or ($i == 1 and $x[0] == "0"))
   end;
 capture("^(?<k>[^:]+): (?<v>.*)$")
-| (if (.v | test(" → ")) then (.v | split(" → ")) as [$a, $b] | if breaking($a; $b) then "!" else "" end else "" end) as $bang
+| (if (.v | test(" → ")) then (.v | split(" → ")) as [$a, $b] | if breaking($a; $b) then " ❗" else "" end else "" end) as $bang
 | ($links[0][.k] | if . then " <sup>[\(.kind)](\(.url))</sup>" else "" end) as $cite
 | "- \(.k): \(.v)\($bang)\($cite)"
 JQ
