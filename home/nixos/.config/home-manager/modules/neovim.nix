@@ -27,7 +27,7 @@
     typescript-language-server
     yaml-language-server
     # Linter
-    hadolint
+    # hadolint #WARN: Currently broken
     htmlhint
     markdownlint-cli2
     yamllint
