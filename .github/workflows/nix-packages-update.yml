@@ -69,6 +69,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NIX_CONFIG: access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
+          # nix-diff-summary writes the PR-formatted summary (colours, links, collapsed deps) here
+          PR_BODY: ${{ github.workspace }}/pr_body.md
         run: |
           just update-package "${{ matrix.package }}"
       - name: Check for changes and Push
@@ -94,7 +96,7 @@ jobs:
         run: |
           BRANCH="nix-update-${{ matrix.package }}"
           git log -1 --format=%s > pr_title.txt
-          git log -1 --format=%b > pr_body.txt
+          if [ -s pr_body.md ]; then cp pr_body.md pr_body.txt; else git log -1 --format=%b > pr_body.txt; fi
 
           PR_EXISTS=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number')
 

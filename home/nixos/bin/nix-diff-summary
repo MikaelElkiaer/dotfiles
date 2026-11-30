@@ -11,7 +11,8 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
 # 1. Discover canonical configurations (OS takes precedence over standalone HM for same host)
-#    Each entry: { drv = <toplevel drvPath>; pkgs = { <pname> = <version>; } } for explicitly installed packages
+#    Each entry: { drv = <toplevel drvPath>; pkgs = { <pname> = <version>; }; links = { <pname> = <release notes url>; } }
+#    for explicitly installed packages
 echo "[INF] Discovering configurations..." >&2
 FLAKE_DIR=$(pwd)
 EXPR="
@@ -26,12 +27,24 @@ let
   pkgMap = ps: builtins.listToAttrs (map (p:
     let d = builtins.parseDrvName p.name; in { name = p.pname or d.name; value = p.version or d.version; }
   ) ps);
+  # Release notes: meta.changelog, else GitHub releases page, else homepage
+  link = p: let
+    m = p.meta or { };
+    h = m.homepage or null;
+  in
+    if builtins.isString (m.changelog or null) then m.changelog
+    else if builtins.isString h && builtins.match \"https://github.com/[^/]+/[^/]+\" h != null then h + \"/releases\"
+    else if builtins.isString h then h
+    else null;
+  linkMap = ps: builtins.listToAttrs (map (p:
+    let r = builtins.tryEval (link p); d = builtins.parseDrvName p.name; in { name = p.pname or d.name; value = if r.success then r.value else null; }
+  ) ps);
   hmPkgs = c: builtins.concatMap (u: u.home.packages) (builtins.attrValues (c.home-manager.users or { }));
-  osEntry = c: top: { drv = top.drvPath; pkgs = pkgMap (c.environment.systemPackages ++ hmPkgs c); };
+  osEntry = c: top: let ps = c.environment.systemPackages ++ hmPkgs c; in { drv = top.drvPath; pkgs = pkgMap ps; links = linkMap ps; };
 in {
   darwin = builtins.mapAttrs (n: v: osEntry v.config v.system) f.darwinConfigurations;
   nixos = builtins.mapAttrs (n: v: osEntry v.config v.config.system.build.toplevel) f.nixosConfigurations;
-  hm = builtins.mapAttrs (n: v: { drv = v.activationPackage.drvPath; pkgs = pkgMap v.config.home.packages; }) hmFiltered;
+  hm = builtins.mapAttrs (n: v: { drv = v.activationPackage.drvPath; pkgs = pkgMap v.config.home.packages; links = linkMap v.config.home.packages; }) hmFiltered;
 }"
 
 CUR=$(nix eval --impure --json --expr "$EXPR")
@@ -225,9 +238,34 @@ done
 jq --slurpfile e "$TMP/data.json" 'with_entries(select(.key as $k | $e[0] | has($k) | not))' "$TMP/deps.json" >"$TMP/t.json" &&
   mv "$TMP/t.json" "$TMP/deps.json"
 
+# Release-notes links of the new packages, first non-null per package
+echo "$CUR" | jq 'reduce (.[][] | .links // {} | to_entries[] | select(.value != null)) as $e ({}; .[$e.key] //= $e.value)' >"$TMP/links.json"
+
+# PR rendering of "pkg: change" lines: release-notes link, colour by semver bump (LaTeX, GitHub only)
+cat >"$TMP/pr.jq" <<'JQ'
+def esc: gsub("\\\\"; "") | gsub("(?<c>[_%#&${}])"; "\\\(.c)");
+def side: if . == "∅" then "\\emptyset" else "\\text{\(esc)}" end;
+def parts: ltrimstr("v") | [splits("[.+-]")];
+def num: test("^[0-9]+$");
+def bump($a; $b):
+  if $a == "∅" then "blue"
+  elif $b == "∅" or ($a | contains(",")) or ($b | contains(",")) then "gray"
+  else ($a | parts) as $x | ($b | parts) as $y
+    | ([range(0; [($x | length), ($y | length)] | max) | select($x[.] != $y[.])] | first) as $i
+    | if $i == null or (($x[$i] // "0" | num) and ($y[$i] // "0" | num) | not) then "gray"
+      elif $i == 0 then "red" elif $i == 1 then "orange" else "green" end
+  end;
+capture("^(?<k>[^:]+): (?<v>.*)$")
+| (if $links[0][.k] then "[\(.k)](\($links[0][.k]))" else .k end) as $name
+| (if (.v | test(" → ")) then (.v | split(" → ")) as [$a, $b] | "$\\color{\(bump($a; $b))}\($a | side) \\to \($b | side)$"
+   elif (.v | endswith(" added")) then "$\\color{blue}\(.v | rtrimstr(" added") | side) \\text{ added}$"
+   elif (.v | endswith(" removed")) then "$\\color{gray}\(.v | rtrimstr(" removed") | side) \\text{ removed}$"
+   else .v end) as $change
+| "- \($name): \($change)"
+JQ
+
 # 3. Output Markdown summary
-echo "## Nix Package Changes"
-[[ $NUM -eq 0 ]] && echo "No matching configurations found for $BASE_REF." && exit 0
+[[ $NUM -eq 0 ]] && echo -e "## Nix Package Changes\nNo matching configurations found for $BASE_REF." && exit 0
 
 # A change is "All" when every configuration has the exact same change
 ALL_FILTER='(.value | length == $n and (to_entries | map(.value) | unique | length == 1))'
@@ -241,24 +279,39 @@ changes() {
   fi | sort -f
 }
 
-# Explicit packages listed, dependencies collapsed
+pr_lines() {
+  jq -rR --slurpfile links "$TMP/links.json" -f "$TMP/pr.jq"
+}
+
+# Section TITLE LABEL FORMAT: commit = explicit packages + dependency count, pr = coloured/linked + collapsed dependencies
 section() {
   local explicit deps
   explicit=$(changes "$TMP/data.json" "$2")
   deps=$(changes "$TMP/deps.json" "$2")
   [[ -z "$explicit$deps" ]] && return
   echo -e "\n### $1"
-  [[ -n "$explicit" ]] && sed 's/^/- /' <<<"$explicit"
-  [[ -z "$deps" ]] && return
-  echo -e "\n<details><summary>Dependency changes ($(grep -c . <<<"$deps"))</summary>\n"
-  sed 's/^/- /' <<<"$deps"
-  echo -e "\n</details>"
+  if [[ "$3" == pr ]]; then
+    if [[ -n "$explicit" ]]; then pr_lines <<<"$explicit"; fi
+    if [[ -n "$deps" ]]; then
+      echo -e "\n<details><summary>Dependency changes ($(grep -c . <<<"$deps"))</summary>\n"
+      pr_lines <<<"$deps"
+      echo -e "\n</details>"
+    fi
+  else
+    if [[ -n "$explicit" ]]; then sed 's/^/- /' <<<"$explicit"; fi
+    if [[ -n "$deps" ]]; then echo -e "\nDependency changes: $(grep -c . <<<"$deps")"; fi
+  fi
 }
 
-section All ""
-for L in "${VALID_LABELS[@]}"; do
-  section "$L" "$L"
-done
+render() {
+  echo "## Nix Package Changes"
+  section All "" "$1"
+  for L in "${VALID_LABELS[@]}"; do
+    section "$L" "$L" "$1"
+  done
+  if [[ $(jq length "$TMP/data.json") -eq 0 ]]; then echo -e "\n_No explicitly installed packages changed._"; fi
+}
 
-[[ $(jq length "$TMP/data.json") -eq 0 ]] && echo -e "\n_No explicitly installed packages changed._"
-exit 0
+render commit
+# PR body (where <details> collapses and LaTeX renders) only when asked for
+if [[ -n "${PR_BODY:-}" ]]; then render pr >"$PR_BODY"; fi

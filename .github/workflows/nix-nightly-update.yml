@@ -37,6 +37,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NIX_CONFIG: access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
+          # nix-diff-summary writes the PR-formatted summary (colours, links, collapsed deps) here
+          PR_BODY: ${{ github.workspace }}/pr_body.md
         run: |
           # Always fix hashes first
           determinate-nixd fix hashes --auto-apply
@@ -72,7 +74,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           git log -1 --format=%s > pr_title.txt
-          git log -1 --format=%b > pr_body.txt
+          if [ -s pr_body.md ]; then cp pr_body.md pr_body.txt; else git log -1 --format=%b > pr_body.txt; fi
 
           # Check if PR already exists
           PR_EXISTS=$(gh pr list --head nix-nightly-update --base main --state open --json number --jq '.[0].number')
