@@ -25,7 +25,7 @@ const (
 
 var (
 	scopes  = []string{"global", "cwd", "session"}
-	sources = []string{"all", "history", "snippets"}
+	sources = []string{"history", "snippets"}
 )
 
 // state is the finder's current mode, kept in a file so fzf's reload commands can share it.
@@ -35,7 +35,7 @@ type state struct {
 }
 
 func readState(path string) state {
-	st := state{"global", "all", false}
+	st := state{"global", "history", false}
 	if b, err := os.ReadFile(path); err == nil {
 		if f := strings.Fields(string(b)); len(f) == 3 {
 			st = state{f[0], f[1], f[2] == "true"}
@@ -65,7 +65,7 @@ func header(st state, todos int) string {
 	if st.ShowIgnored {
 		h += " · showing ignored"
 	}
-	return h + dim + "\nenter run · tab edit · ^o scope · ^t source · ^s save to inbox · ^x ignore · alt-x show ignored" + reset
+	return h + dim + "\nenter run · tab edit · ^o scope · ^r source · ^s save to inbox · ^x ignore · alt-x show ignored" + reset
 }
 
 // oneLine keeps fzf rows on one line and free of the tab field delimiter.
@@ -102,8 +102,7 @@ func snippetRow(s Snippet) string {
 	if s.Todo() {
 		desc = strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(desc, "TODO"), ":"))
 	}
-	// meta padded to the history meta width (15 columns) so the searchable column lines up
-	meta := cyan + "»" + reset + strings.Repeat(" ", 14)
+	meta := cyan + "»" + reset + " "
 	return fmt.Sprintf("%s\t%s[%s]%s %s%s  %s%s%s", meta, cyan, s.Group, reset, todo, oneLine(desc), dim, oneLine(s.Cmd), reset)
 }
 
@@ -150,7 +149,7 @@ func pick(query string) (string, string, error) {
 	}
 	stf.Close()
 	defer os.Remove(stf.Name())
-	st := state{"global", "all", false}
+	st := state{"global", "history", false}
 	if err := st.write(stf.Name()); err != nil {
 		return "", "", err
 	}
@@ -163,7 +162,7 @@ func pick(query string) (string, string, error) {
 		"--with-shell", "bash -c", "--query", query,
 		"--header", header(st, countTodos(loadSnippets(snippetDir()))),
 		"--bind", fmt.Sprintf("ctrl-o:execute-silent(%s _cycle scope %s)%s", r, sf, reload),
-		"--bind", fmt.Sprintf("ctrl-t:execute-silent(%s _cycle source %s)%s", r, sf, reload),
+		"--bind", fmt.Sprintf("ctrl-r:execute-silent(%s _cycle source %s)%s", r, sf, reload),
 		"--bind", fmt.Sprintf("ctrl-s:execute-silent(%s _save-row {3} {4..})%s", r, reload),
 		"--bind", fmt.Sprintf("ctrl-x:execute-silent(%s _ignore-row {3} {4..})%s", r, reload),
 		"--bind", fmt.Sprintf("alt-x:execute-silent(%s _cycle ignored %s)%s", r, sf, reload),

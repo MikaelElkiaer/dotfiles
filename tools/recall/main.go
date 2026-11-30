@@ -16,7 +16,7 @@ const usage = `usage: recall <command>
                      open the finder for the command under the cursor; prints
                      "run|edit", the new cursor position, then the new line
   list [-scope S] [-source K]
-                     print finder rows (scope: global|cwd|session, source: all|history|snippets)
+                     print finder rows (scope: global|cwd|session, source: history|snippets)
   save CMD           add CMD to inbox.bash under a TODO comment
   todos              print the number of TODO snippets
   import atuin       merge atuin's history into recall's (safe to re-run)
@@ -66,7 +66,7 @@ func run(args []string) error {
 	case "list":
 		statePath := fs.String("state", "", "finder state file (internal)")
 		scope := fs.String("scope", "global", "global|cwd|session")
-		source := fs.String("source", "all", "all|history|snippets")
+		source := fs.String("source", "history", "history|snippets")
 		if err := fs.Parse(args); err != nil {
 			return err
 		}
