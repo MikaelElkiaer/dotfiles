@@ -242,7 +242,7 @@ jq --slurpfile e "$TMP/data.json" 'with_entries(select(.key as $k | $e[0] | has(
 # Release-notes links of the new packages, first non-null per package
 echo "$CUR" | jq 'reduce (.[][] | .links // {} | to_entries[] | select(.value != null)) as $e ({}; .[$e.key] //= $e.value)' >"$TMP/links.json"
 
-# PR rendering of "pkg: change" lines: ❗ on potentially breaking updates, release-notes link as a citation
+# PR rendering of "pkg: change" lines: ❗ on potentially breaking updates, release-notes link in brackets
 cat >"$TMP/pr.jq" <<'JQ'
 def parts: ltrimstr("v") | [splits("[.+-]")];
 def num: test("^[0-9]+$");
@@ -255,8 +255,8 @@ def breaking($a; $b):
       and ($i == 0 or ($i == 1 and $x[0] == "0"))
   end;
 capture("^(?<k>[^:]+): (?<v>.*)$")
-| (if (.v | test(" → ")) then (.v | split(" → ")) as [$a, $b] | if breaking($a; $b) then " ❗" else "" end else "" end) as $bang
-| ($links[0][.k] | if . then " <sup>[\(.kind)](\(.url))</sup>" else "" end) as $cite
+| (if $marks and (.v | test(" → ")) then (.v | split(" → ")) as [$a, $b] | if breaking($a; $b) then " ❗" else "" end else "" end) as $bang
+| ($links[0][.k] | if . then " [[\(.kind)](\(.url))]" else "" end) as $cite
 | "- \(.k): \(.v)\($bang)\($cite)"
 JQ
 
@@ -275,8 +275,9 @@ changes() {
   fi | sort -f
 }
 
+# pr_lines MARKS: MARKS=true adds ❗ to breaking updates (explicit packages only)
 pr_lines() {
-  jq -rR --slurpfile links "$TMP/links.json" -f "$TMP/pr.jq"
+  jq -rR --slurpfile links "$TMP/links.json" --argjson marks "$1" -f "$TMP/pr.jq"
 }
 
 # Section TITLE LABEL FORMAT: commit = explicit packages + dependency count, pr = coloured/linked + collapsed dependencies
@@ -287,10 +288,10 @@ section() {
   [[ -z "$explicit$deps" ]] && return
   echo -e "\n### $1"
   if [[ "$3" == pr ]]; then
-    if [[ -n "$explicit" ]]; then pr_lines <<<"$explicit"; fi
+    if [[ -n "$explicit" ]]; then pr_lines true <<<"$explicit"; fi
     if [[ -n "$deps" ]]; then
       echo -e "\n<details><summary>Dependency changes ($(grep -c . <<<"$deps"))</summary>\n"
-      pr_lines <<<"$deps"
+      pr_lines false <<<"$deps"
       echo -e "\n</details>"
     fi
   else
