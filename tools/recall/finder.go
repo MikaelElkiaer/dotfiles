@@ -20,6 +20,7 @@ const (
 	green  = "\x1b[32m"
 	yellow = "\x1b[33m"
 	cyan   = "\x1b[36m"
+	strike = "\x1b[9m"
 )
 
 var (
@@ -28,20 +29,23 @@ var (
 )
 
 // state is the finder's current mode, kept in a file so fzf's reload commands can share it.
-type state struct{ Scope, Source string }
+type state struct {
+	Scope, Source string
+	ShowIgnored   bool
+}
 
 func readState(path string) state {
-	st := state{"global", "all"}
+	st := state{"global", "all", false}
 	if b, err := os.ReadFile(path); err == nil {
-		if f := strings.Fields(string(b)); len(f) == 2 {
-			st = state{f[0], f[1]}
+		if f := strings.Fields(string(b)); len(f) == 3 {
+			st = state{f[0], f[1], f[2] == "true"}
 		}
 	}
 	return st
 }
 
 func (st state) write(path string) error {
-	return os.WriteFile(path, []byte(st.Scope+" "+st.Source+"\n"), 0o600)
+	return os.WriteFile(path, []byte(fmt.Sprintf("%s %s %t\n", st.Scope, st.Source, st.ShowIgnored)), 0o600)
 }
 
 func next(list []string, cur string) string {
@@ -58,13 +62,16 @@ func header(st state, todos int) string {
 	if todos > 0 {
 		h += fmt.Sprintf(" · %s%d TODO%s", yellow, todos, reset)
 	}
-	return h + dim + "\nenter run · tab edit · ^o scope · ^t source · ^s save to inbox" + reset
+	if st.ShowIgnored {
+		h += " · showing ignored"
+	}
+	return h + dim + "\nenter run · tab edit · ^o scope · ^t source · ^s save to inbox · ^x ignore · alt-x show ignored" + reset
 }
 
 // oneLine keeps fzf rows on one line and free of the tab field delimiter.
 func oneLine(s string) string { return strings.NewReplacer("\n", " ↵ ", "\t", " ").Replace(s) }
 
-func historyRow(r Record, now int64) string {
+func historyRow(r Record, now int64, ignored bool) string {
 	mark := green + "✓" + reset
 	if r.Exit > 0 {
 		mark = red + "✗" + reset
@@ -80,6 +87,9 @@ func historyRow(r Record, now int64) string {
 		rest = " " + rest
 	}
 	meta := fmt.Sprintf("%s %s%4s%s %s%7s%s ", mark, dim, fmtAge(now, r.TS), reset, durColor, fmtDur(r.Duration), reset)
+	if ignored {
+		return meta + "\t" + dim + strike + prog + rest + reset
+	}
 	return meta + "\t" + bold + prog + reset + rest
 }
 
@@ -105,8 +115,15 @@ func writeList(w io.Writer, st state, cwd, session string, now int64) error {
 		if err != nil {
 			return err
 		}
+		ignored, err := loadIgnored()
+		if err != nil {
+			return err
+		}
 		for _, r := range filterHistory(recs, st.Scope, cwd, session) {
-			fmt.Fprintf(w, "%s\th\t%s\x00", historyRow(r, now), r.Cmd)
+			if ignored[r.Cmd] && !st.ShowIgnored {
+				continue
+			}
+			fmt.Fprintf(w, "%s\th\t%s\x00", historyRow(r, now, ignored[r.Cmd]), r.Cmd)
 		}
 	}
 	if st.Source != "history" {
@@ -133,7 +150,7 @@ func pick(query string) (string, string, error) {
 	}
 	stf.Close()
 	defer os.Remove(stf.Name())
-	st := state{"global", "all"}
+	st := state{"global", "all", false}
 	if err := st.write(stf.Name()); err != nil {
 		return "", "", err
 	}
@@ -148,6 +165,8 @@ func pick(query string) (string, string, error) {
 		"--bind", fmt.Sprintf("ctrl-o:execute-silent(%s _cycle scope %s)%s", r, sf, reload),
 		"--bind", fmt.Sprintf("ctrl-t:execute-silent(%s _cycle source %s)%s", r, sf, reload),
 		"--bind", fmt.Sprintf("ctrl-s:execute-silent(%s _save-row {3} {4..})%s", r, reload),
+		"--bind", fmt.Sprintf("ctrl-x:execute-silent(%s _ignore-row {3} {4..})%s", r, reload),
+		"--bind", fmt.Sprintf("alt-x:execute-silent(%s _cycle ignored %s)%s", r, sf, reload),
 	}
 	var list bytes.Buffer
 	if err := writeList(&list, st, cwd(), os.Getenv("RECALL_SESSION"), time.Now().Unix()); err != nil {

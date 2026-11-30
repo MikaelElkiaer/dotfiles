@@ -70,7 +70,7 @@ func run(args []string) error {
 		if err := fs.Parse(args); err != nil {
 			return err
 		}
-		st := state{*scope, *source}
+		st := state{*scope, *source, false}
 		if *statePath != "" {
 			st = readState(*statePath)
 		}
@@ -108,13 +108,16 @@ func run(args []string) error {
 	// internal, used by the finder's key bindings
 	case "_cycle":
 		if len(args) != 2 {
-			return errors.New("usage: recall _cycle scope|source STATE")
+			return errors.New("usage: recall _cycle scope|source|ignored STATE")
 		}
 		st := readState(args[1])
-		if args[0] == "scope" {
+		switch args[0] {
+		case "scope":
 			st.Scope = next(scopes, st.Scope)
-		} else {
+		case "source":
 			st.Source = next(sources, st.Source)
+		case "ignored":
+			st.ShowIgnored = !st.ShowIgnored
 		}
 		return st.write(args[1])
 	case "_header":
@@ -126,6 +129,10 @@ func run(args []string) error {
 	case "_save-row":
 		if len(args) == 2 && args[0] == "h" {
 			return saveToInbox(snippetDir(), args[1])
+		}
+	case "_ignore-row":
+		if len(args) == 2 && args[0] == "h" {
+			return toggleIgnored(args[1])
 		}
 	default:
 		fmt.Fprint(os.Stderr, usage)

@@ -265,7 +265,7 @@ func TestGroupFromFileName(t *testing.T) {
 }
 
 func TestRowsSearchOnlyCommand(t *testing.T) {
-	row := historyRow(Record{TS: 0, Duration: 15000, Exit: 1, Cmd: "git\tlog\nx"}, 3600)
+	row := historyRow(Record{TS: 0, Duration: 15000, Exit: 1, Cmd: "git\tlog\nx"}, 3600, false)
 	f := strings.Split(row, "\t")
 	if len(f) != 2 || !strings.Contains(f[1], "git") || strings.Contains(f[1], "1h") || strings.Contains(f[0], "git") {
 		t.Errorf("history row fields: %q", f)
@@ -273,5 +273,40 @@ func TestRowsSearchOnlyCommand(t *testing.T) {
 	f = strings.Split(snippetRow(Snippet{Group: "k8s", Desc: "TODO: describe", Cmd: "kubectl get pods"}), "\t")
 	if len(f) != 2 || !strings.Contains(f[1], "[k8s]") || !strings.Contains(f[1], "TODO") || !strings.Contains(f[1], "kubectl") {
 		t.Errorf("snippet row fields: %q", f)
+	}
+}
+
+func TestIgnore(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("RECALL_HISTORY", filepath.Join(dir, "history"))
+	t.Setenv("RECALL_SNIPPETS", dir)
+	hist := Record{1, 0, 0, "/", "s", "secret --token x"}.encode() + Record{2, 0, 0, "/", "s", "ls"}.encode()
+	os.WriteFile(filepath.Join(dir, "history"), []byte(hist), 0o600)
+	cmds := func(show bool) string {
+		var buf strings.Builder
+		if err := writeList(&buf, state{"global", "history", show}, "/", "s", 10); err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, row := range strings.Split(strings.TrimSuffix(buf.String(), "\x00"), "\x00") {
+			out = append(out, strings.SplitN(row, "\t", 4)[3])
+		}
+		return strings.Join(out, ",")
+	}
+	if err := toggleIgnored("secret --token x"); err != nil {
+		t.Fatal(err)
+	}
+	if got := cmds(false); got != "ls" {
+		t.Errorf("hidden: got %q", got)
+	}
+	if got := cmds(true); got != "ls,secret --token x" {
+		t.Errorf("shown: got %q", got)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "history")); string(b) != hist {
+		t.Error("history file must stay untouched")
+	}
+	toggleIgnored("secret --token x")
+	if got := cmds(false); got != "ls,secret --token x" {
+		t.Errorf("un-ignored: got %q", got)
 	}
 }

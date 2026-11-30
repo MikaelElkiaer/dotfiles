@@ -37,6 +37,46 @@ func historyPath() string {
 	return filepath.Join(base, "recall", "history")
 }
 
+// Ignored commands live beside the history file so the history itself stays append-only.
+func ignoredPath() string { return historyPath() + ".ignored" }
+
+func loadIgnored() (map[string]bool, error) {
+	data, err := os.ReadFile(ignoredPath())
+	if os.IsNotExist(err) {
+		return map[string]bool{}, nil
+	}
+	set := map[string]bool{}
+	for _, c := range bytes.Split(data, []byte{0}) {
+		if len(c) > 0 {
+			set[string(c)] = true
+		}
+	}
+	return set, err
+}
+
+// toggleIgnored ignores cmd, or un-ignores it if it already is.
+func toggleIgnored(cmd string) error {
+	set, err := loadIgnored()
+	if err != nil {
+		return err
+	}
+	set[cmd] = !set[cmd]
+	var buf bytes.Buffer
+	for c, on := range set {
+		if on {
+			buf.WriteString(c + "\x00")
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(ignoredPath()), 0o700); err != nil {
+		return err
+	}
+	tmp := ignoredPath() + ".tmp"
+	if err := os.WriteFile(tmp, buf.Bytes(), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, ignoredPath())
+}
+
 // parseHistory skips malformed records (e.g. a write cut short by a crash).
 func parseHistory(data []byte) []Record {
 	var recs []Record
