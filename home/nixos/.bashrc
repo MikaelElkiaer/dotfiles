@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # ~/.bashrc: executed by bash(1) for non-login shells.
 # see /usr/share/doc/bash/examples/startup-files (in the package bash-doc)
 # for examples
@@ -8,27 +9,20 @@ case $- in
 *) return ;;
 esac
 
-# don't put duplicate lines or lines starting with space in the history.
-# See bash(1) for more options
-HISTCONTROL=ignoreboth
-
-# append to the history file, don't overwrite it
-shopt -s histappend
-
-# for setting history length see HISTSIZE and HISTFILESIZE in bash(1)
-HISTSIZE=1000
-HISTFILESIZE=2000
+# NOTE: History settings and histappend/globstar live in home.nix (programs.bash),
+# which home-manager applies after sourcing this file
 
 # check the window size after each command and, if necessary,
 # update the values of LINES and COLUMNS.
 shopt -s checkwinsize
 
-# If set, the pattern "**" used in a pathname expansion context will
-# match all files and zero or more directories and subdirectories.
-shopt -s globstar
-
 # make less more friendly for non-text input files, see lesspipe(1)
 [ -x /usr/bin/lesspipe ] && eval "$(SHELL=/bin/sh lesspipe)"
+
+__prompt_reset="$(tput sgr0)"
+__prompt_blue="$(tput setaf 4)"
+__prompt_magenta="$(tput setaf 5)"
+__prompt_red="$(tput setaf 1)"
 
 function __prompt_command {
   local EXIT=$?
@@ -47,10 +41,10 @@ function __prompt_command {
     fi
   fi
 
-  local reset="$(tput sgr0)"
-  local blue="$(tput setaf 4)"
-  local magenta="$(tput setaf 5)"
-  local red="$(tput setaf 1)"
+  local reset="$__prompt_reset"
+  local blue="$__prompt_blue"
+  local magenta="$__prompt_magenta"
+  local red="$__prompt_red"
 
   local exitcode_prompt
   if [ $EXIT -gt 0 ]; then
@@ -103,6 +97,7 @@ fi
 # me
 ####
 
+# home.sessionVariables (non-login shells do not read ~/.profile themselves)
 if [ -f ~/.profile ]; then
   # shellcheck source=/dev/null
   . ~/.profile
@@ -138,7 +133,7 @@ fi
 # Place completions here for lazy loading
 # - note that filename must match command name
 COMPLETION_PATH=~/.local/share/bash-completion/completions
-mkdir --parents "$COMPLETION_PATH"
+mkdir -p "$COMPLETION_PATH"
 function _add_completion() {
   # TODO: Figure out how to clear when completion is updated
   if ! [ -s "$COMPLETION_PATH/$1" ]; then
@@ -180,11 +175,21 @@ EOF
   fi
 fi
 
+# [bash-preexec](https://github.com/rcaloras/bash-preexec) from home.packages
 # WARN: Also needed for recall
-if ! [ -s ~/.bash-preexec.sh ]; then
-  curl https://raw.githubusercontent.com/rcaloras/bash-preexec/master/bash-preexec.sh -o ~/.bash-preexec.sh
+if [ -f ~/.nix-profile/share/bash/bash-preexec.sh ]; then
+  # shellcheck source=/dev/null
+  source ~/.nix-profile/share/bash/bash-preexec.sh
+
+  # bash-preexec removes ignorespace from HISTCONTROL so it sees every command;
+  # drop space-prefixed commands from bash history again, so they don't reach ~/.bash_history
+  __drop_space_history() {
+    local entry_re='^ *[0-9]+[* ]  '
+    [[ $(HISTTIMEFORMAT='' builtin history 1) =~ $entry_re ]] && builtin history -d -1
+    return 0
+  }
+  precmd_functions+=(__drop_space_history)
 fi
-source ~/.bash-preexec.sh
 
 __notify_start() {
   CMD_START_TIME=$SECONDS
@@ -210,7 +215,7 @@ if [ "$(command -v recall)" ]; then
 fi
 
 # detect WSL
-if [[ "$(uname --kernel-release)" =~ -WSL2$ ]]; then
+if [[ "$(uname -r)" =~ -WSL2$ ]]; then
   # [wslu](https://github.com/wslutilities/wslu)
   export BROWSER=explorer.exe
 fi
@@ -283,7 +288,8 @@ fi
 
 # [docker-credential-magic](https://github.com/docker-credential-magic/docker-credential-magic)
 if [ "$(command -v docker-credential-magic)" ]; then
-  export DOCKER_CONFIG="$(docker-credential-magic home)"
+  DOCKER_CONFIG="$(docker-credential-magic home)"
+  export DOCKER_CONFIG
   if ! [ -d "$DOCKER_CONFIG" ]; then
     docker-credential-magic init
   fi
@@ -298,10 +304,9 @@ fi
 
 # Load additional profiles
 # - These are not supposed to be source-controlled
-# shellcheck disable=SC2044
-for f in $(find ~ -maxdepth 1 -name '.bash_profile_*'); do
+for f in ~/.bash_profile_*; do
   # shellcheck source=/dev/null
-  source "$f"
+  [ -e "$f" ] && source "$f"
 done
 
 # Clear function only needed for init

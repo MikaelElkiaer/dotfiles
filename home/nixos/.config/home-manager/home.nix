@@ -26,6 +26,7 @@
   home.stateVersion = "24.05";
 
   home.packages = with pkgs; [
+    bash-preexec
     bat
     bats
     cargo
@@ -224,6 +225,8 @@
 
   programs.bash = {
     enable = true;
+    # don't put duplicate lines or lines starting with space in the history
+    historyControl = [ "ignoreboth" ];
     bashrcExtra = ''
       . ~/.bashrc_extra
     '';
