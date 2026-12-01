@@ -18,5 +18,3 @@ gui:
   theme:
     selectedLineBgColor:
       - black
-services:
-  git.netic.dk: bitbucketServer:git.netic.dk
