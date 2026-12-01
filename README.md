@@ -69,6 +69,40 @@ cat <<EOF | xargs nix-shell --packages git gnumake --run
 EOF
 ```
 
+# Private files
+
+Machine- or employer-specific files (extra `~/.bash_profile_*`, git `includeIf` targets, `~/.ssh/config`, ...) stay out of this repo.
+They are listed in `~/.dotfiles` and synced with a password manager:
+
+```bash
+just secrets-push  # upload local files listed in ~/.dotfiles (creates or updates items)
+just secrets-pull  # write vault items to their paths (shows a diff and asks before overwriting)
+```
+
+Both commands use `fzf` to select items (all are selected by default).
+
+`~/.dotfiles` holds `key=value` settings followed by one path per line, and is itself synced, so a fresh machine only needs `just secrets-pull`:
+
+```ini
+provider=op     # op (1Password) | none; default op
+tag=dotfiles    # tag that marks synced items; default dotfiles
+vault=Private   # optional, 1Password vault
+~/.bash_profile_example
+~/.example.gitconfig
+~/.dotfiles
+```
+
+Each file is a Secure Note tagged with `tag`, with a text field `path` holding the target path and the file content in the notes.
+Files are written with mode `0600`.
+
+Without `~/.dotfiles`, `just secrets-pull` asks for provider and tag.
+
+Hooks that pick up private files:
+
+- `~/.bash_profile_*` is sourced by `.bashrc` (set environment variables here).
+- `~/.override.gitconfig` and `~/.github.gitconfig` are included by `.gitconfig`.
+- lazygit: export `LG_CONFIG_FILE="$XDG_CONFIG_HOME/lazygit/config.yml,$HOME/.lazygit-config.override.yaml"` from a private bash profile to add e.g. `services`.
+
 # GitHub signing key
 
 `.gitconfig` already includes an override file `~/.github.gitconfig` which applies to repositories withing directory `~/Repositories/GitHub`.
@@ -103,7 +137,7 @@ pbcopy < ~/.ssh/id_ed25519-github.pub
 echo "$(git config get user.email) $(cat ~/.ssh/id_ed25519-github.pub)" > ~/.ssh/allowed_signers
 ```
 
-5. Add the following to `~/.github.gitconfig`:
+5. Add the following to `~/.github.gitconfig` (and list it in `~/.dotfiles`, see [Private files](#private-files)):
 
 ```ini
 # vi:set ft=gitconfig:

@@ -61,6 +61,14 @@ build:
 
     git commit --template=<(echo "feat(nix): Update configuration"; echo; echo "$diff")
 
+# Pull private files listed in ~/.dotfiles from the password manager
+secrets-pull:
+    ./home/nixos/bin/dotfiles-secrets pull
+
+# Push private files listed in ~/.dotfiles to the password manager
+secrets-push:
+    ./home/nixos/bin/dotfiles-secrets push
+
 # Apply configuration
 switch:
     @echo "[INF] Switching to new configuration for {{flake_target}}..."
