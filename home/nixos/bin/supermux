@@ -228,10 +228,24 @@ function ic_connect {
   fi
 
   local new_id
-  new_id="$(tmux new-session -c "$HOME" -d -e "KUBECACHEDIR=$HOME/.kube/cache" -P -F '#{session_id}' bash -i -c "${cmd:+$cmd; }exec bash")"
-  local new_name="${new_id#\$}"
-  ic get cluster-kubeconfig --cluster-name "$cluster" >"$HOME/.kube/config-tmux-${new_name}"
+  # Placeholder pane, so the command can't start before its kubeconfig exists
+  new_id="$(tmux new-session -c "$HOME" -d -e "KUBECACHEDIR=$HOME/.kube/cache" -P -F '#{session_id}' cat)"
+  ic_use "$cluster" "$new_id" || { tmux kill-session -t "$new_id"; return 1; }
+  tmux respawn-pane -k -t "$new_id" bash -i -c "${cmd:+$cmd; }exec bash"
   tmux switch-client -t "$new_id"
+}
+
+# Point a session's (default: current) shared kubeconfig at a cluster.
+# Written via a temp file so a failed fetch keeps the old config.
+function ic_use {
+  local cluster="$1" sess_id="${2:-$(tmux display-message -p '#{session_id}')}" tmp
+  tmp="$(mktemp "$HOME/.kube/.config-tmux-XXXXXX")"
+  if ! ic get cluster-kubeconfig --cluster-id "$cluster" >"$tmp"; then
+    rm -f "$tmp"
+    tmux display-message "supermux: failed to fetch kubeconfig for $cluster"
+    return 1
+  fi
+  mv "$tmp" "$HOME/.kube/config-tmux-${sess_id#\$}"
 }
 
 function get_github_user {
