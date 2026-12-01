@@ -444,7 +444,7 @@ function supermux_command_preview {
   supermux_command_manpage "$target" "$kind"
 }
 
-export -f shortpath shorten_path format_path get_pad_width get_tmux_sessions get_tmux_windows zoxide_query tmux_new_session find_session_by_path find_session_by_kube prompt_session_conflict zoxide_open ic_connect get_github_user github_clone_and_open supermux_github_query
+export -f shortpath shorten_path format_path get_pad_width get_tmux_sessions get_tmux_windows zoxide_query tmux_new_session find_session_by_path find_session_by_kube prompt_session_conflict zoxide_open ic_connect ic_use get_github_user github_clone_and_open supermux_github_query
 export -f get_commands supermux_command_word supermux_command_kind supermux_command_resolve supermux_command_complete supermux_command_run supermux_command_manpage supermux_command_preview
 
 # -----------------------------------------------------------------------------
@@ -577,7 +577,7 @@ function mode_zoxide {
   mode_preview 'test -f {1}/README.md && nvimpager -c {1}/README.md +"set ft=markdown" || test -f {1}/readme.md && nvimpager -c {1}/readme.md +"set ft=markdown" || tree -a -C -I .git -L 4 {1} 2>/dev/null || ls -la {1}'
 
   mode_action enter   "nvim"    become "zoxide_open {1} 'nvim -c \":lua require(\\\"persistence\\\").load()\"'"
-  mode_action tab     "bash"    become "zoxide_open {1}"
+  mode_action alt-enter "bash"  become "zoxide_open {1}"
   mode_action ctrl-x  "remove"  reload "zoxide remove {1}"
 
   mode_bind esc         "sessions"  mode:sessions
@@ -597,8 +597,9 @@ function mode_inventory {
     --output 1
   mode_preview "ic get cluster -q {1}"
 
-  mode_action enter   "sofka"   become "ic_connect {1} 'sleep 0.1; sofka'"
-  mode_action tab     "bash"    become "ic_connect {1}"
+  mode_action enter     "sofka" become "ic_connect {1} sofka"
+  mode_action tab       "use"   become "ic_use {1}"
+  mode_action alt-enter "bash"  become "ic_connect {1}"
 
   mode_bind esc         "sessions"  mode:sessions
   mode_bind ctrl-w      "windows"   mode:windows
