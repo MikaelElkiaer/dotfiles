@@ -31,65 +31,41 @@ function action_launch {
   local cur_id cur_win cur_float cur_title
   IFS=';' read -r cur_id cur_win cur_float cur_title < <(tmux display-message -p '#{pane_id};#{window_id};#{pane_floating_flag};#{pane_title}')
 
-  local target_pane="" target_win="" is_floating="" was_popup=""
+  local target_pane="" target_win=""
   local best_score=-1
 
   while IFS=';' read -r p_id w_id p_float p_was_popup p_popup_cmd p_title p_curr_cmd || [ -n "$p_id" ]; do
     [ -z "$p_id" ] && continue
     [ "$p_id" = "$cur_id" ] && continue
+    # Only reuse panes popupmux opened; others (e.g. a sofka window) are left alone
+    [ "$p_was_popup" = "1" ] || continue
 
     if [ "$p_popup_cmd" = "$cmd" ] || [ "$p_title" = "$cmd" ] || [ "$p_curr_cmd" = "$cmd" ]; then
-      local score=0
-      if [ "$p_was_popup" = "1" ]; then
-        if [ "$w_id" = "$cur_win" ]; then
-          score=4
-        else
-          score=3
-        fi
-      else
-        if [ "$w_id" = "$cur_win" ]; then
-          score=2
-        else
-          score=1
-        fi
-      fi
+      local score=1
+      [ "$w_id" = "$cur_win" ] && score=2
 
       if [ "$score" -gt "$best_score" ]; then
         best_score="$score"
         target_pane="$p_id"
         target_win="$w_id"
-        is_floating="$p_float"
-        was_popup="$p_was_popup"
       fi
     fi
   done < <(tmux list-panes -s -F "#{pane_id};#{window_id};#{pane_floating_flag};#{@initially_popup};#{@popup_cmd};#{pane_title};#{pane_current_command}" 2>/dev/null || true)
 
   if [ -n "$target_pane" ]; then
-    if [ "$was_popup" = "1" ]; then
-      if [ "$cur_title" = "supermux" ]; then
-        # In supermux floating pane: atomically swap and kill supermux pane, auto-size to 80%
-        tmux swap-pane -s "$target_pane" -t "$cur_id" \; kill-pane -t "$cur_id" \; resize-pane -t "$target_pane" -x 80% -y 80% \; move-pane -t "$target_pane" -P centre \; select-pane -t "$target_pane"
-        exit 0
-      elif [ "$target_win" != "$cur_win" ]; then
-        tmux join-pane -d -v -l 80% -s "$target_pane" -t "$cur_id" \; break-pane -W -s "$target_pane" -x 80% -y 80% \; move-pane -t "$target_pane" -P centre \; select-pane -t "$target_pane"
-      else
-        local is_zoomed
-        is_zoomed="$(tmux display-message -p -t "$target_win" '#{window_zoomed_flag}' 2>/dev/null || echo 0)"
-        if [ "$is_zoomed" = "1" ]; then
-          tmux resize-pane -Z -t "$target_pane"
-        fi
-        tmux break-pane -W -s "$target_pane" -x 80% -y 80% \; move-pane -t "$target_pane" -P centre \; select-pane -t "$target_pane"
-      fi
-    else
-      # Not initially a popup: do NOT break to popup
-      if [ "$cur_title" = "supermux" ]; then
-        tmux kill-pane -t "$cur_id" 2>/dev/null || true
-      fi
-      if [ "$target_win" != "$cur_win" ]; then
-        tmux select-window -t "$target_win"
-      fi
-      tmux select-pane -t "$target_pane"
+    if [ "$cur_title" = "supermux" ]; then
+      # In supermux floating pane: atomically swap and kill supermux pane, auto-size to 80%
+      tmux swap-pane -s "$target_pane" -t "$cur_id" \; kill-pane -t "$cur_id" \; resize-pane -t "$target_pane" -x 80% -y 80% \; move-pane -t "$target_pane" -P centre \; select-pane -t "$target_pane"
       exit 0
+    elif [ "$target_win" != "$cur_win" ]; then
+      tmux join-pane -d -v -l 80% -s "$target_pane" -t "$cur_id" \; break-pane -W -s "$target_pane" -x 80% -y 80% \; move-pane -t "$target_pane" -P centre \; select-pane -t "$target_pane"
+    else
+      local is_zoomed
+      is_zoomed="$(tmux display-message -p -t "$target_win" '#{window_zoomed_flag}' 2>/dev/null || echo 0)"
+      if [ "$is_zoomed" = "1" ]; then
+        tmux resize-pane -Z -t "$target_pane"
+      fi
+      tmux break-pane -W -s "$target_pane" -x 80% -y 80% \; move-pane -t "$target_pane" -P centre \; select-pane -t "$target_pane"
     fi
   else
     # No existing pane exists
@@ -97,6 +73,9 @@ function action_launch {
       tmux set-option -p -t "$cur_id" @initially_popup 1
       tmux set-option -p -t "$cur_id" @popup_cmd "$cmd"
       tmux select-pane -t "$cur_id" -T "$cmd"
+      # Launched from fzf's become, stdin is still fzf's input pipe. Use the
+      # pane's pty, not /dev/tty: crossterm on macOS can't poll /dev/tty.
+      exec <"$(tmux display-message -p -t "$cur_id" '#{pane_tty}')"
       if [ "$direct" = "1" ]; then
         eval "exec $cmd"
       fi
