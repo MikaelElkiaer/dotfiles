@@ -116,76 +116,39 @@
   home.file =
     let
       dotfilesHome = "${config.home.homeDirectory}/Repositories/GitHub/dotfiles/home/nixos";
+      link = path: { source = config.lib.file.mkOutOfStoreSymlink "${dotfilesHome}/${path}"; };
+      # Directories linked as a whole, target = source path
+      dirs = [
+        ".config/gh-dash"
+        ".config/kitty"
+        ".config/k9s"
+        ".config/lazygit"
+        ".config/nvimpager"
+        ".config/tmux"
+        ".config/velvet"
+        ".config/yamllint"
+        "bin"
+      ];
+      # Single files, target = source path
+      files = [
+        ".bash_aliases"
+        ".claude/settings.json"
+        # TODO: Turn into a module? Dynamically set 'credsStore' based on OS or other config
+        ".config/containers/auth.json"
+        ".gemini/settings.json"
+        ".gitconfig"
+        ".inputrc"
+        # WARN: Conflicts with podman
+        # ".config/containers/registries.conf"
+      ];
     in
-    {
-      # WARN: Conflicts with podman
-      # ".config/containers/registries.conf" = {
-      #   source = config.lib.file.mkOutOfStoreSymlink "${dotfilesHome}/.config/containers/registries.conf";
-      # };
-      # TODO: Turn into a module? Dynamically set 'credsStore' based on OS or other config
-      ".config/containers/auth.json" = {
-        source = config.lib.file.mkOutOfStoreSymlink "${dotfilesHome}/.config/containers/auth.json";
-      };
-      ".config/gh-dash" = {
-        recursive = true;
-        source = config.lib.file.mkOutOfStoreSymlink "${dotfilesHome}/.config/gh-dash";
-      };
-      ".config/kitty" = {
-        recursive = true;
-        source = config.lib.file.mkOutOfStoreSymlink "${dotfilesHome}/.config/kitty";
-      };
-      ".config/k9s" = {
-        recursive = true;
-        source = config.lib.file.mkOutOfStoreSymlink "${dotfilesHome}/.config/k9s";
-      };
-      ".config/lazygit" = {
-        recursive = true;
-        source = config.lib.file.mkOutOfStoreSymlink "${dotfilesHome}/.config/lazygit";
-      };
-      ".config/nvimpager" = {
-        recursive = true;
-        source = config.lib.file.mkOutOfStoreSymlink "${dotfilesHome}/.config/nvimpager";
-      };
-      ".config/recall/snippets" = {
-        source = config.lib.file.mkOutOfStoreSymlink "${dotfilesHome}/../../snippets";
-      };
-      ".config/tmux" = {
-        recursive = true;
-        source = config.lib.file.mkOutOfStoreSymlink "${dotfilesHome}/.config/tmux";
-      };
-      ".config/velvet" = {
-        recursive = true;
-        source = config.lib.file.mkOutOfStoreSymlink "${dotfilesHome}/.config/velvet";
-      };
-      ".config/yamllint" = {
-        recursive = true;
-        source = config.lib.file.mkOutOfStoreSymlink "${dotfilesHome}/.config/yamllint";
-      };
-      ".bash_aliases" = {
-        source = config.lib.file.mkOutOfStoreSymlink "${dotfilesHome}/.bash_aliases";
-      };
-      ".bashrc_extra" = {
-        source = config.lib.file.mkOutOfStoreSymlink "${dotfilesHome}/.bashrc";
-      };
-      ".claude/settings.json" = {
-        source = config.lib.file.mkOutOfStoreSymlink "${dotfilesHome}/.claude/settings.json";
-      };
-      ".docker/config.json" = {
-        source = config.lib.file.mkOutOfStoreSymlink "${dotfilesHome}/.config/containers/auth.json";
-      };
-      ".gemini/settings.json" = {
-        source = config.lib.file.mkOutOfStoreSymlink "${dotfilesHome}/.gemini/settings.json";
-      };
-      ".gitconfig" = {
-        source = config.lib.file.mkOutOfStoreSymlink "${dotfilesHome}/.gitconfig";
-      };
-      ".inputrc" = {
-        source = config.lib.file.mkOutOfStoreSymlink "${dotfilesHome}/.inputrc";
-      };
-      "bin" = {
-        recursive = true;
-        source = config.lib.file.mkOutOfStoreSymlink "${dotfilesHome}/bin";
-      };
+    lib.genAttrs dirs (p: link p // { recursive = true; })
+    // lib.genAttrs files link
+    // {
+      # Target differs from source
+      ".bashrc_extra" = link ".bashrc";
+      ".config/recall/snippets" = link "../../snippets";
+      ".docker/config.json" = link ".config/containers/auth.json";
     };
 
   launchd.agents = {
