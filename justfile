@@ -98,21 +98,7 @@ update:
     echo "[INF] Updates found:"
     cat ./diff
     
-    git add flake.lock
-    
-    if git diff --cached --exit-code &>/dev/null; then
-        echo "[INF] No changes to commit"
-        exit 0
-    fi
-    
-    LATEST_MSG="$(git show --format=format:%s --quiet)"
-    if [ "$LATEST_MSG" = "chore(deps): Update Nix dependencies" ] && ! git log --exit-code origin/main..main &>/dev/null; then
-        echo "[INF] Amending unpushed update commit..."
-        git commit --amend --file=<(echo "chore(deps): Update Nix dependencies"; echo; cat ./diff)
-    else
-        echo "[INF] Creating new update commit..."
-        git commit --file=<(echo "chore(deps): Update Nix dependencies"; echo; cat ./diff)
-    fi
+    {{just_executable()}} _commit-or-amend "chore(deps): Update Nix dependencies" flake.lock
 
 # Update a custom package, then build/diff/commit
 update-package package:
@@ -147,21 +133,7 @@ update-package package:
     echo "[INF] Updates found:"
     cat ./diff
     
-    git add pkgs/ flake.nix
-    
-    if git diff --cached --exit-code &>/dev/null; then
-        echo "[INF] No changes to commit"
-        exit 0
-    fi
-    
-    LATEST_MSG="$(git show --format=format:%s --quiet)"
-    if [ "$LATEST_MSG" = "chore(deps): Update {{package}}" ] && ! git log --exit-code origin/main..main &>/dev/null; then
-        echo "[INF] Amending unpushed update commit..."
-        git commit --amend --file=<(echo "chore(deps): Update {{package}}"; echo; cat ./diff)
-    else
-        echo "[INF] Creating new update commit..."
-        git commit --file=<(echo "chore(deps): Update {{package}}"; echo; cat ./diff)
-    fi
+    {{just_executable()}} _commit-or-amend "chore(deps): Update {{package}}" pkgs/ flake.nix
 
 # Update all custom packages
 update-packages:
@@ -171,6 +143,28 @@ update-packages:
         echo "[INF] Updating $pkg..."
         just update-package "$pkg" || echo "[WARN] Failed to update $pkg" >&2
     done
+
+# Stage paths and commit with ./diff as body, amending an unpushed commit with the same subject
+[private]
+_commit-or-amend msg +paths:
+    #!/usr/bin/env bash
+    set -Eeuo pipefail
+
+    git add {{paths}}
+
+    if git diff --cached --exit-code &>/dev/null; then
+        echo "[INF] No changes to commit"
+        exit 0
+    fi
+
+    LATEST_MSG="$(git show --format=format:%s --quiet)"
+    if [ "$LATEST_MSG" = "{{msg}}" ] && ! git log --exit-code origin/main..main &>/dev/null; then
+        echo "[INF] Amending unpushed update commit..."
+        git commit --amend --file=<(echo "{{msg}}"; echo; cat ./diff)
+    else
+        echo "[INF] Creating new update commit..."
+        git commit --file=<(echo "{{msg}}"; echo; cat ./diff)
+    fi
 
 # Compatibility/Legacy targets
 alias darwin-switch := switch
