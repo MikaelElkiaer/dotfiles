@@ -85,7 +85,7 @@
       };
 
       # Path to home-manager base directory
-      hmDir = ./home/nixos/.config/home-manager;
+      hmDir = ./nix/home;
 
       # Names of the regular *.nix files in a directory
       nixFiles =
@@ -149,7 +149,7 @@
           inherit (info) system;
           modules = [
             # Main NixOS configuration
-            ./etc/nixos/configuration.nix
+            ./nix/nixos/configuration.nix
             # NixOS-WSL module
             inputs.nixos-wsl.nixosModules.default
             # Integrate Home Manager
@@ -193,7 +193,7 @@
           system = info.system;
           modules = [
             # Main darwin configuration
-            ./etc/nix-darwin/configuration.nix
+            ./nix/darwin/configuration.nix
             {
               nixpkgs.hostPlatform = info.system;
               nixpkgs.config.allowUnfree = true;
