@@ -310,3 +310,35 @@ func TestIgnore(t *testing.T) {
 		t.Errorf("un-ignored: got %q", got)
 	}
 }
+
+func TestPreview(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("RECALL_HISTORY", filepath.Join(dir, "history"))
+	t.Setenv("RECALL_SNIPPETS", dir)
+	hist := Record{1, 2000, 0, "/old", "s", "make"}.encode() + Record{50, 3000, 2, "/new", "s", "make"}.encode()
+	os.WriteFile(filepath.Join(dir, "history"), []byte(hist), 0o600)
+	os.WriteFile(filepath.Join(dir, "k8s.bash"), []byte("cmd:k8s() {\n  # List pods\n  kubectl get pods\n}\n"), 0o600)
+
+	var buf strings.Builder
+	if err := writePreview(&buf, "h", "make", 110); err != nil {
+		t.Fatal(err)
+	}
+	if got := buf.String(); !strings.HasPrefix(got, "make\n") || !strings.Contains(got, "exit 2") || !strings.Contains(got, "/new") {
+		t.Errorf("history preview should show the latest run: %q", got)
+	}
+
+	snips := loadSnippets(dir)
+	if len(snips) != 1 {
+		t.Fatalf("snippets: %v", snips)
+	}
+	buf.Reset()
+	if err := writePreview(&buf, "s", snips[0].ID(), 0); err != nil {
+		t.Fatal(err)
+	}
+	if got := buf.String(); !strings.Contains(got, "[k8s]") || !strings.Contains(got, "List pods") || !strings.Contains(got, "kubectl get pods") {
+		t.Errorf("snippet preview: %q", got)
+	}
+	if got, err := resolveSnippet(snips[0].ID()); err != nil || got != "kubectl get pods" {
+		t.Errorf("resolveSnippet: %q %v", got, err)
+	}
+}

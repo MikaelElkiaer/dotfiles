@@ -77,13 +77,13 @@ function action_launch {
       # pane's pty, not /dev/tty: crossterm on macOS can't poll /dev/tty.
       exec <"$(tmux display-message -p -t "$cur_id" '#{pane_tty}')"
       if [ "$direct" = "1" ]; then
-        eval "exec $cmd"
+        exec "$0" _run "$cmd"
       fi
       exec bash -i -c "$cmd; exec bash"
     else
       local new_pane pane_cmd=(bash -i -c "$cmd; exec bash")
       if [ "$direct" = "1" ]; then
-        pane_cmd=(bash -c "exec $cmd")
+        pane_cmd=(popupmux _run "$cmd")
       fi
       new_pane="$(tmux new-pane -P -F '#{pane_id}' -t "$cur_id" -c "$PWD" -x 80% -y 80% -T "$cmd" "${pane_cmd[@]}")"
       if [ -n "$new_pane" ]; then
@@ -96,10 +96,23 @@ function action_launch {
   fi
 }
 
+# Run a command line, then keep its output on screen until a key is pressed
+function action_run {
+  local cmd="$1" start="$SECONDS" rc=0
+  bash -c "$cmd" || rc=$?
+  local mark=$'\033[32m✓' secs=$((SECONDS - start))
+  [ "$rc" -ne 0 ] && mark=$'\033[31m✗'
+  printf '\n%s exit %d · %ds\033[0m\033[2m — press any key\033[0m' "$mark" "$rc" "$secs"
+  read -rsn1 _ || true
+}
+
 function main {
   case "${1:-toggle}" in
   toggle)
     action_toggle
+    ;;
+  _run)
+    action_run "$2"
     ;;
   launch|launch_or_select)
     shift

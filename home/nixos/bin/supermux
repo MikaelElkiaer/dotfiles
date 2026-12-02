@@ -459,6 +459,26 @@ function supermux_command_preview {
 }
 
 export -f shortpath shorten_path format_path get_pad_width get_tmux_sessions get_tmux_windows zoxide_query tmux_new_session find_session_by_path find_session_by_kube prompt_session_conflict zoxide_open ic_connect ic_use get_github_user github_clone_and_open supermux_github_query
+# Usage: supermux_recall_run <exec|shell> <h|s> <command|snippet-id>
+# Runs in the supermux pane's cwd (the pane supermux was opened from).
+function supermux_recall_run {
+  local how="$1" kind="$2" cmd="$3"
+  if [ "$kind" = "s" ]; then
+    cmd="$(recall resolve "$cmd")" || return 0
+  fi
+  if [ "$how" = "exec" ]; then
+    popupmux launch --exec "$cmd"
+  else
+    popupmux launch "$cmd"
+  fi
+}
+
+function supermux_recall_header {
+  printf 'cwd: %s · ' "$(shortpath -S "$PWD")"
+  recall _header -short --state "$1"
+}
+
+export -f supermux_recall_run supermux_recall_header
 export -f get_commands supermux_command_word supermux_command_kind supermux_command_resolve supermux_command_complete supermux_command_run supermux_command_manpage supermux_command_preview
 
 # -----------------------------------------------------------------------------
@@ -525,6 +545,11 @@ function mode_action {
   ACTION_CMDS+=("$4")
 }
 
+function mode_fzf {
+  # Usage: mode_fzf <fzf args...>, passed through to fzf as is
+  EXTRA_FZF_ARGS+=("$@")
+}
+
 function mode_bind {
   # Usage: mode_bind <key> <description> <target>
   KB_KEYS+=("$1")
@@ -553,7 +578,8 @@ function mode_sessions {
   mode_bind ctrl-o      "zoxide"    mode:zoxide
   mode_bind ctrl-i      "inventory" mode:inventory
   mode_bind ctrl-h      "github"    mode:github
-  mode_bind ctrl-r      "command"   mode:command
+  mode_bind ctrl-r      "recall"    mode:recall
+  mode_bind ctrl-t      "command"   mode:command
   mode_bind ctrl-s      "sofka"     "popupmux launch sofka"
   mode_bind ctrl-g      "lazygit"   "popupmux launch lazygit"
   mode_bind esc         "exit"      abort
@@ -576,7 +602,8 @@ function mode_windows {
   mode_bind ctrl-o      "zoxide"    mode:zoxide
   mode_bind ctrl-i      "inventory" mode:inventory
   mode_bind ctrl-h      "github"    mode:github
-  mode_bind ctrl-r      "command"   mode:command
+  mode_bind ctrl-r      "recall"    mode:recall
+  mode_bind ctrl-t      "command"   mode:command
 }
 
 function mode_zoxide {
@@ -598,7 +625,8 @@ function mode_zoxide {
   mode_bind ctrl-w      "windows"   mode:windows
   mode_bind ctrl-i      "inventory" mode:inventory
   mode_bind ctrl-h      "github"    mode:github
-  mode_bind ctrl-r      "command"   mode:command
+  mode_bind ctrl-r      "recall"    mode:recall
+  mode_bind ctrl-t      "command"   mode:command
   mode_bind ctrl-o      "sort"      toggle-sort
 }
 
@@ -619,7 +647,8 @@ function mode_inventory {
   mode_bind ctrl-w      "windows"   mode:windows
   mode_bind ctrl-o      "zoxide"    mode:zoxide
   mode_bind ctrl-h      "github"    mode:github
-  mode_bind ctrl-r      "command"   mode:command
+  mode_bind ctrl-r      "recall"    mode:recall
+  mode_bind ctrl-t      "command"   mode:command
 }
 
 function mode_github {
@@ -634,7 +663,8 @@ function mode_github {
   mode_bind ctrl-w    "windows"   mode:windows
   mode_bind ctrl-o    "zoxide"    mode:zoxide
   mode_bind ctrl-i    "inventory" mode:inventory
-  mode_bind ctrl-r    "command"   mode:command
+  mode_bind ctrl-r    "recall"    mode:recall
+  mode_bind ctrl-t    "command"   mode:command
 }
 
 function mode_command {
@@ -657,6 +687,37 @@ function mode_command {
   mode_bind ctrl-w      "windows"   mode:windows
   mode_bind ctrl-o      "zoxide"    mode:zoxide
   mode_bind ctrl-h      "github"    mode:github
+  mode_bind ctrl-r      "recall"    mode:recall
+}
+
+function mode_recall {
+  # shortcut: state file is never cleaned up, delete on pane close if they pile up
+  local state="${TMPDIR:-/tmp}/supermux-recall-${TMUX_PANE#%}"
+  echo "global snippets false" >"$state"
+
+  mode_prompt "recall> "
+  mode_source "recall list --state '$state'" \
+    --delimiter $'\t' \
+    --display 1,2 \
+    --search 2
+  mode_fzf --read0 --tabstop 1 --scheme history
+  mode_preview "recall _preview {3} {4..}"
+
+  mode_action enter     "run"     become "supermux_recall_run exec {3} {4..}"
+  mode_action alt-enter "shell"   become "supermux_recall_run shell {3} {4..}"
+  mode_action ctrl-r    "source"  reload "recall _cycle source '$state'"
+  mode_action ctrl-x    "ignore"  reload "recall _ignore-row {3} {4..}"
+  mode_action alt-x     "ignored" reload "recall _cycle ignored '$state'"
+  mode_action ctrl-s    "save"    reload "recall _save-row {3} {4..}"
+
+  # Header shows where the command will run and the current source
+  mode_bind load        ""          "fzf:transform-header(supermux_recall_header '$state')"
+  mode_bind esc         "sessions"  mode:sessions
+  mode_bind ctrl-w      "windows"   mode:windows
+  mode_bind ctrl-o      "zoxide"    mode:zoxide
+  mode_bind ctrl-i      "inventory" mode:inventory
+  mode_bind ctrl-h      "github"    mode:github
+  mode_bind ctrl-t      "command"   mode:command
 }
 
 # -----------------------------------------------------------------------------
@@ -694,6 +755,7 @@ function _exec_fzf {
   KB_ACTIONS=()
   KB_LABELS=()
   KB_BINDS=()
+  EXTRA_FZF_ARGS=()
 
   local mode_fn="mode_${mode}"
   if ! declare -F "$mode_fn" >/dev/null 2>&1; then
@@ -775,6 +837,7 @@ function _exec_fzf {
     --bind="ctrl-p:toggle-preview"
     "${ACTION_BINDS[@]}"
     "${KB_BINDS[@]}"
+    "${EXTRA_FZF_ARGS[@]}"
   )
 
   if [ "$IS_LIVE" -eq 1 ]; then

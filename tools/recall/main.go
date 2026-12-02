@@ -17,6 +17,7 @@ const usage = `usage: recall <command>
                      "run|edit", the new cursor position, then the new line
   list [-scope S] [-source K]
                      print finder rows (scope: global|cwd|session, source: history|snippets)
+  resolve ID         print snippet ID (file:offset, from list) as a command, prompting for placeholders
   save CMD           add CMD to inbox.bash under a TODO comment
   todos              print the number of TODO snippets
   import atuin       merge atuin's history into recall's (safe to re-run)
@@ -75,6 +76,15 @@ func run(args []string) error {
 			st = readState(*statePath)
 		}
 		return writeList(os.Stdout, st, cwd(), os.Getenv("RECALL_SESSION"), time.Now().Unix())
+	case "resolve":
+		if len(args) != 1 {
+			return errors.New("usage: recall resolve ID")
+		}
+		cmd, err := resolveSnippet(args[0])
+		if err == nil {
+			fmt.Println(cmd)
+		}
+		return err
 	case "save":
 		if len(args) != 1 {
 			return errors.New("usage: recall save CMD")
@@ -122,10 +132,21 @@ func run(args []string) error {
 		return st.write(args[1])
 	case "_header":
 		statePath := fs.String("state", "", "finder state file")
+		short := fs.Bool("short", false, "omit key hints")
 		if err := fs.Parse(args); err != nil {
 			return err
 		}
-		fmt.Print(header(readState(*statePath), countTodos(loadSnippets(snippetDir()))))
+		st, todos := readState(*statePath), countTodos(loadSnippets(snippetDir()))
+		if *short {
+			fmt.Print(headerStatus(st, todos))
+		} else {
+			fmt.Print(header(st, todos))
+		}
+	case "_preview":
+		if len(args) != 2 {
+			return errors.New("usage: recall _preview h|s PAYLOAD")
+		}
+		return writePreview(os.Stdout, args[0], args[1], time.Now().Unix())
 	case "_save-row":
 		if len(args) == 2 && args[0] == "h" {
 			return saveToInbox(snippetDir(), args[1])

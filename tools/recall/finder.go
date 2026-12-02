@@ -58,6 +58,11 @@ func next(list []string, cur string) string {
 }
 
 func header(st state, todos int) string {
+	return headerStatus(st, todos) + dim + "\nenter run · tab edit · ^o scope · ^r source · ^s save to inbox · ^x ignore · alt-x show ignored" + reset
+}
+
+// headerStatus is the header without key hints, for finders with their own bindings (supermux).
+func headerStatus(st state, todos int) string {
 	h := fmt.Sprintf("scope: %s · source: %s", st.Scope, st.Source)
 	if todos > 0 {
 		h += fmt.Sprintf(" · %s%d TODO%s", yellow, todos, reset)
@@ -65,7 +70,7 @@ func header(st state, todos int) string {
 	if st.ShowIgnored {
 		h += " · showing ignored"
 	}
-	return h + dim + "\nenter run · tab edit · ^o scope · ^r source · ^s save to inbox · ^x ignore · alt-x show ignored" + reset
+	return h
 }
 
 // oneLine keeps fzf rows on one line and free of the tab field delimiter.
@@ -195,19 +200,49 @@ func pick(query string) (string, string, error) {
 	if kind == "h" {
 		return action, payload, nil
 	}
-	i := strings.LastIndex(payload, ":")
-	off, err := strconv.ParseUint(payload[i+1:], 10, 64)
+	resolved, err := resolveSnippet(payload)
+	return action, resolved, err
+}
+
+// resolveSnippet turns a snippet id (file:offset) into a runnable command, prompting for placeholders on the tty.
+func resolveSnippet(id string) (string, error) {
+	i := strings.LastIndex(id, ":")
+	off, err := strconv.ParseUint(id[i+1:], 10, 64)
 	if i < 0 || err != nil {
-		return "", "", fmt.Errorf("bad snippet id %q", payload)
+		return "", fmt.Errorf("bad snippet id %q", id)
 	}
-	stmt, err := findStmt(payload[:i], uint(off))
+	stmt, err := findStmt(id[:i], uint(off))
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
 	files, _ := snippetFiles(snippetDir())
 	defer setTTY("icanon", "echo", "icrnl", "isig")()
-	resolved, err := ttyResolver(files).resolve(stmt)
-	return action, resolved, err
+	return ttyResolver(files).resolve(stmt)
+}
+
+// writePreview prints the full command and its details for a finder row (kind h: command, s: snippet id).
+func writePreview(w io.Writer, kind, payload string, now int64) error {
+	if kind == "s" {
+		for _, s := range loadSnippets(snippetDir()) {
+			if s.ID() == payload {
+				fmt.Fprintf(w, "%s[%s]%s %s\n%s%s%s\n\n%s\n", cyan, s.Group, reset, s.Desc, dim, s.File, reset, s.Cmd)
+				return nil
+			}
+		}
+		return fmt.Errorf("snippet %q not found", payload)
+	}
+	recs, err := loadHistory()
+	if err != nil {
+		return err
+	}
+	for _, r := range filterHistory(recs, "global", "", "") {
+		if r.Cmd == payload {
+			fmt.Fprintf(w, "%s\n\n%sexit %d · took %s · %s ago\nran in %s%s\n", r.Cmd, dim, r.Exit, strings.TrimSpace(fmtDur(r.Duration)), fmtAge(now, r.TS), r.Cwd, reset)
+			return nil
+		}
+	}
+	fmt.Fprintln(w, payload)
+	return nil
 }
 
 // setTTY applies stty settings and returns a func restoring the previous mode. Used for line mode
