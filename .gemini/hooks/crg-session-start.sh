@@ -5,7 +5,7 @@ set -euo pipefail
 
 cat > /dev/null || true
 
-msg="$(code-review-graph status --repo "/Users/mae/Repositories/GitHub/dotfiles" 2>&1 | head -n 1 || true)"
+msg="$(code-review-graph status --repo "$(git rev-parse --show-toplevel)" 2>&1 | head -n 1 || true)"
 
 CRG_MSG="$msg" python3 -c '
 import json,os

@@ -5,8 +5,7 @@
       "args": [
         "code-review-graph",
         "serve"
-      ],
-      "cwd": "/Users/mae/Repositories/GitHub/dotfiles"
+      ]
     }
   },
   "hooks": {
