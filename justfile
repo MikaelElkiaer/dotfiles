@@ -125,7 +125,7 @@ update-package package:
     echo "[INF] Updating custom package {{package}}..."
     ./home/nixos/bin/nix-package-update . {{package}}
     
-    if git diff --quiet -- home/nixos/.config/home-manager/packages/ flake.nix; then
+    if git diff --quiet -- pkgs/ flake.nix; then
         echo "[INF] No updates found for {{package}}"
         exit 0
     fi
@@ -147,7 +147,7 @@ update-package package:
     echo "[INF] Updates found:"
     cat ./diff
     
-    git add home/nixos/.config/home-manager/packages/ flake.nix
+    git add pkgs/ flake.nix
     
     if git diff --cached --exit-code &>/dev/null; then
         echo "[INF] No changes to commit"

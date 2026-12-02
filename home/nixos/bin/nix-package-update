@@ -51,7 +51,7 @@ for pkg in "${PKGS[@]}"; do
   version=$(nix eval ".#packages.$SYSTEM.$pkg.version" --raw 2>/dev/null || echo "")
   
   if [[ "$version" == unstable-* ]] || [ "$is_rev" = "true" ]; then
-    PKG_FILE="./home/nixos/.config/home-manager/packages/$pkg.nix"
+    PKG_FILE="./pkgs/$pkg.nix"
     if [ -f "$PKG_FILE" ]; then
       echo "Updating via fetchgit: $pkg" >&2
       update-nix-fetchgit --only-commented "$PKG_FILE" || true

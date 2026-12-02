@@ -8,7 +8,7 @@ buildGoModule {
   __structuredAttrs = true;
 
   # NOTE: Local source until it moves to its own repo
-  src = ../../../../../tools/recall;
+  src = ../tools/recall;
 
   vendorHash = "sha256-sULOJKCnZ9nS/EVH8Q4MhH7U9zdrcruxCKI6HqP/1a4=";
 

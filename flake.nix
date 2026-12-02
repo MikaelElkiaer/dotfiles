@@ -90,7 +90,7 @@
 
       localPackages =
         let
-          files = builtins.readDir (hmDir + "/packages");
+          files = builtins.readDir ./pkgs;
           names = builtins.attrNames (
             nixpkgs.lib.filterAttrs (n: v: v == "regular" && nixpkgs.lib.hasSuffix ".nix" n) files
           );
@@ -101,7 +101,7 @@
         final: prev:
         let
           localPkgs = nixpkgs.lib.genAttrs localPackages (
-            name: prev.callPackage (hmDir + "/packages/${name}.nix") { }
+            name: prev.callPackage (./pkgs + "/${name}.nix") { }
           );
         in
         localPkgs
