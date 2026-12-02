@@ -10,7 +10,7 @@ buildGoModule {
   # NOTE: Local source until it moves to its own repo
   src = ../tools/recall;
 
-  vendorHash = "sha256-sULOJKCnZ9nS/EVH8Q4MhH7U9zdrcruxCKI6HqP/1a4=";
+  vendorHash = "sha256-3um8dMIGFVymu9dBNWxw9s844RSu2NIYmveVONZcHbI=";
 
   ldflags = [ "-s" ];
 
