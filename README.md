@@ -1,73 +1,69 @@
+# Layout
+
+- `flake.nix`: hosts and how they are built
+- `nix/home/`: Home Manager config (`home.nix`), per-host extras (`hosts/<host>.nix`), modules
+- `nix/darwin/`, `nix/nixos/`: system config for macOS and NixOS (WSL)
+- `pkgs/`: custom packages, one file each, picked up automatically
+- `overlays/`: overrides of nixpkgs (`FIXME`s with a date), one overlay per file, picked up automatically
+- `home/nixos/`: plain dotfiles, symlinked into `~` by `nix/home/home.nix`
+- `snippets/`, `tools/recall/`: shell snippets and the `recall` finder
+
 # Bootstrapping
 
-## Non-NixOS
+A new machine needs an entry in `hosts` in `flake.nix` (its `hostname -s`), and optionally `nix/home/hosts/<host>.nix`.
+After the first switch, use `just switch` and `just update`.
 
-### 1. [Install Nix](https://nixos.org/download/)
+## macOS and other Linux
+
+### 1. [Install Nix](https://nixos.org/download/) with flakes enabled
 
 ```bash
 sh <(curl -L https://nixos.org/nix/install) --daemon
+mkdir -p ~/.config/nix
 [ -f ~/.config/nix/nix.conf ] ||
   echo 'extra-experimental-features = flakes nix-command' > ~/.config/nix/nix.conf
 ```
 
-### 2. Clone repo and apply Home-Manager config
+### 2. Clone repo
+
+The repo must live at `~/Repositories/GitHub/dotfiles`, `home.nix` links dotfiles from there.
 
 ```bash
-CLONE_LOCATION="~/Repositories/GitHub"
-cat <<EOF | xargs nix-shell --packages git --run
-"mkdir --parents $CLONE_LOCATION \
-&& git clone https://github.com/MikaelElkiaer/dotfiles $CLONE_LOCATION/dotfiles \
-&& cd $CLONE_LOCATION/dotfiles \
-&& nix run home-manager/release-24.11 -- switch -b bak --flake $PWD/home/nixos/.config/home-manager/"
-EOF
+mkdir -p ~/Repositories/GitHub
+nix-shell -p git --run 'git clone https://github.com/MikaelElkiaer/dotfiles ~/Repositories/GitHub/dotfiles'
+cd ~/Repositories/GitHub/dotfiles
+```
+
+### 3. First switch
+
+```bash
+# macOS (nix-darwin + Home Manager)
+sudo nix run nix-darwin -- switch --flake ".#$(hostname -s)"
+# Other Linux (standalone Home Manager)
+nix run home-manager -- switch -b backup --flake ".#$(whoami)@$(hostname -s)"
 ```
 
 ## NixOS (WSL)
 
-### 1. Install NixOS WSL Distro
+### 1. Install NixOS WSL distro
 
-In PowerShell:
+In PowerShell, download `nixos.wsl` from the [latest NixOS-WSL release](https://github.com/nix-community/NixOS-WSL/releases/latest), then:
 
 ```powershell
-# Go to home
-cd $env:USERPROFILE\
-# Download latest NixOS WSL release
-Invoke-WebRequest https://github.com/nix-community/NixOS-WSL/releases/download/2311.5.3/nixos-wsl.tar.gz
-# Import distro
-wsl --import NixOS NixOS\ nixos-wsl.tar.gz
-# Start distro
+wsl --install --from-file nixos.wsl
 wsl -d NixOS
 ```
 
-### 2. Apply fixes to NixOS
-
-In WSL:
+### 2. Clone repo and switch
 
 ```bash
-# Switch channel to unstable
-# - Alternatively, switch to latest stable:
-#   `sudo nix-channel --add  https://nixos.org/channels/nixos-24.11 nixos`
-sudo nix-channel --add  https://nixos.org/channels/nixos-unstable nixos
-sudo sed -i -E 's/(system\.stateVersion = ")(.*)(")/\124.11\3/g' /etc/nixos/configuration.nix
-# Get updates from channel
-sudo nix-channel --update
-# Rebuild and upgrade packages using channel
-sudo nixos-rebuild switch --upgrade
+mkdir -p ~/Repositories/GitHub
+nix-shell -p git --run 'git clone https://github.com/MikaelElkiaer/dotfiles ~/Repositories/GitHub/dotfiles'
+cd ~/Repositories/GitHub/dotfiles
+sudo nixos-rebuild switch --flake .#nixos
 ```
 
-### 3. Bootstrap config from this repository
-
-```bash
-CLONE_LOCATION="~/Repositories/GitHub"
-cat <<EOF | xargs nix-shell --packages git gnumake --run
-"mkdir --parents $CLONE_LOCATION \
-&& git clone https://github.com/MikaelElkiaer/dotfiles $CLONE_LOCATION/dotfiles \
-&& cd $CLONE_LOCATION/dotfiles \
-&& sudo cp $$PWD/etc/nixos/configuration.nix /etc/nixos/configuration.nix \
-&& sudo nixos-rebuild switch \
-&& home-manager switch -b bak --flake $$PWD/home/nixos/.config/home-manager/"
-EOF
-```
+Extra CA certificates can go in `nix/nixos/certs/` (they must be `git add`ed for the flake to see them).
 
 # Private files
 
