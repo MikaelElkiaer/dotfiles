@@ -116,6 +116,32 @@
         ++ overlays
       );
 
+      # Home Manager modules for a host: shared config plus optional hosts/<host>.nix
+      hmImports =
+        host:
+        let
+          f = hmDir + "/hosts/${host}.nix";
+        in
+        [
+          (hmDir + "/home.nix")
+          (if builtins.pathExists f then f else { })
+        ];
+
+      # Home Manager as a NixOS / nix-darwin module
+      hmIntegration = host: info: {
+        home-manager.backupFileExtension = "backup";
+        home-manager.useGlobalPkgs = true;
+        home-manager.useUserPackages = false;
+        home-manager.users.${info.username}.imports = hmImports host ++ [
+          nix-index-database.homeModules.nix-index
+        ];
+        home-manager.extraSpecialArgs = {
+          inherit (info) username homeDirectory;
+          inherit inputs;
+        };
+        nixpkgs.overlays = [ customPackages ];
+      };
+
       # Helper for standalone Home Manager configuration
       mkHomeConfig =
         host: info:
@@ -127,13 +153,9 @@
               home.backupFileExtension = "backup";
             }
             nix-index-database.homeModules.nix-index
-            (hmDir + "/home.nix")
-            (
-              let
-                f = hmDir + "/hosts/${host}.nix";
-              in
-              if builtins.pathExists f then f else { }
-            )
+          ]
+          ++ hmImports host
+          ++ [
             {
               _module.args = {
                 inherit (info) username homeDirectory;
@@ -148,38 +170,11 @@
         nixpkgs.lib.nixosSystem {
           inherit (info) system;
           modules = [
-            # Main NixOS configuration
             ./nix/nixos/configuration.nix
-            # NixOS-WSL module
             inputs.nixos-wsl.nixosModules.default
-            # Integrate Home Manager
             home-manager.nixosModules.home-manager
-            {
-              nixpkgs.config.allowUnfree = true;
-              home-manager.backupFileExtension = "backup";
-              home-manager.useGlobalPkgs = true;
-              home-manager.useUserPackages = false;
-              home-manager.users.${info.username} = {
-                imports = [
-                  (hmDir + "/home.nix")
-                  (
-                    let
-                      f = hmDir + "/hosts/${host}.nix";
-                    in
-                    if builtins.pathExists f then f else { }
-                  )
-                  nix-index-database.homeModules.nix-index
-                ];
-              };
-              home-manager.extraSpecialArgs = {
-                inherit (info) username homeDirectory;
-                inherit inputs;
-              };
-            }
-            # Add custom packages to nixpkgs
-            {
-              nixpkgs.overlays = [ customPackages ];
-            }
+            { nixpkgs.config.allowUnfree = true; }
+            (hmIntegration host info)
           ];
           specialArgs = {
             inherit host info inputs;
@@ -192,47 +187,18 @@
         nix-darwin.lib.darwinSystem {
           system = info.system;
           modules = [
-            # Main darwin configuration
             ./nix/darwin/configuration.nix
             {
               nixpkgs.hostPlatform = info.system;
               nixpkgs.config.allowUnfree = true;
               system.configurationRevision = self.rev or self.dirtyRev or null;
-            }
-            # Define the user for nix-darwin & home-manager
-            {
               users.users.${info.username} = {
                 name = info.username;
                 home = info.homeDirectory;
               };
             }
-            # Integrate Home Manager
             home-manager.darwinModules.home-manager
-            {
-              home-manager.backupFileExtension = "backup";
-              home-manager.useGlobalPkgs = true;
-              home-manager.useUserPackages = false;
-              home-manager.users.${info.username} = {
-                imports = [
-                  (hmDir + "/home.nix")
-                  (
-                    let
-                      f = hmDir + "/hosts/${host}.nix";
-                    in
-                    if builtins.pathExists f then f else { }
-                  )
-                  nix-index-database.homeModules.nix-index
-                ];
-              };
-              home-manager.extraSpecialArgs = {
-                inherit (info) username homeDirectory;
-                inherit inputs;
-              };
-            }
-            # Add custom packages to nix-darwin's nixpkgs
-            {
-              nixpkgs.overlays = [ customPackages ];
-            }
+            (hmIntegration host info)
           ];
           specialArgs = {
             inherit host info inputs;
