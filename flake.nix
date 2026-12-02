@@ -45,7 +45,6 @@
     inputs@{
       self,
       nixpkgs,
-      nixpkgs_master,
       nix-darwin,
       home-manager,
       nix-index-database,
@@ -88,44 +87,34 @@
       # Path to home-manager base directory
       hmDir = ./home/nixos/.config/home-manager;
 
-      localPackages =
-        let
-          files = builtins.readDir ./pkgs;
-          names = builtins.attrNames (
-            nixpkgs.lib.filterAttrs (n: v: v == "regular" && nixpkgs.lib.hasSuffix ".nix" n) files
-          );
-        in
-        map (n: nixpkgs.lib.removeSuffix ".nix" n) names;
+      # Names of the regular *.nix files in a directory
+      nixFiles =
+        dir:
+        builtins.attrNames (
+          nixpkgs.lib.filterAttrs (n: v: v == "regular" && nixpkgs.lib.hasSuffix ".nix" n) (
+            builtins.readDir dir
+          )
+        );
 
-      customPackages =
-        final: prev:
-        let
-          localPkgs = nixpkgs.lib.genAttrs localPackages (
-            name: prev.callPackage (./pkgs + "/${name}.nix") { }
-          );
-        in
-        localPkgs
-        // {
-          dagger = inputs.dagger.packages.${prev.system}.dagger;
-          neovim = nixpkgs_master.legacyPackages.${prev.system}.neovim;
-          sofka = inputs.sofka.packages.${prev.system}.sofka;
-          # FIXME: 2026-11-12 kubectl-validate 0.0.4 hangs under Go 1.27
-          # (encoding/json v2 + vendored kube-openapi SemanticError.Is
-          # recursion), drop once upstream bumps kube-openapi or nixpkgs fixes it
-          #
-          # https://hydra.nixos.org/build/352408519
-          #
-          kubectl-validate = prev.kubectl-validate.override {
-            buildGoModule = prev.buildGo126Module;
-          };
-          # FIXME: 2026-11-12 gh-stack 0.3.0 added a scripts/test main package
-          # which gets installed as bin/test and collides with coreutils' test,
-          # drop once nixpkgs sets subPackages
-          #
-          gh-stack = prev.gh-stack.overrideAttrs {
-            subPackages = [ "." ];
-          };
-        };
+      localPackages = map (nixpkgs.lib.removeSuffix ".nix") (nixFiles ./pkgs);
+
+      # Every overlays/*.nix is `final: prev: { ... }`
+      overlays = map (n: import (./overlays + "/${n}")) (nixFiles ./overlays);
+
+      customPackages = nixpkgs.lib.composeManyExtensions (
+        [
+          (
+            final: prev:
+            nixpkgs.lib.genAttrs localPackages (name: prev.callPackage (./pkgs + "/${name}.nix") { })
+            // {
+              dagger = inputs.dagger.packages.${prev.system}.dagger;
+              neovim = inputs.nixpkgs_master.legacyPackages.${prev.system}.neovim;
+              sofka = inputs.sofka.packages.${prev.system}.sofka;
+            }
+          )
+        ]
+        ++ overlays
+      );
 
       # Helper for standalone Home Manager configuration
       mkHomeConfig =
@@ -279,7 +268,13 @@
         let
           pkgs = nixpkgs.legacyPackages.${system}.extend customPackages;
         in
-        nixpkgs.lib.genAttrs ([ "dagger" "sofka" ] ++ localPackages) (name: pkgs.${name})
+        nixpkgs.lib.genAttrs (
+          [
+            "dagger"
+            "sofka"
+          ]
+          ++ localPackages
+        ) (name: pkgs.${name})
       );
     };
 }
