@@ -59,7 +59,7 @@ build:
 
     diff="$(nix-diff-summary HEAD)"
 
-    git commit --template=<(echo "feat(nix): Update configuration"; echo; echo "$diff")
+    git commit --template=<(echo ""; echo; echo "$diff")
 
 # Pull private files listed in ~/.dotfiles from the password manager
 secrets-pull:
