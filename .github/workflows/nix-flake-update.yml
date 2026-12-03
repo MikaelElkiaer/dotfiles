@@ -1,4 +1,4 @@
-name: Nix Nightly Update
+name: Nix Flake Update
 on:
   schedule:
     - cron: 47 1 * * *
@@ -13,7 +13,7 @@ permissions:
   pull-requests: write
 jobs:
   update-packages:
-    name: Nightly Update
+    name: Flake Update
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -27,7 +27,7 @@ jobs:
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
       - name: Create Update Branch
         run: |
-          git checkout -b nix-nightly-update
+          git checkout -b nix-flake-update
       - name: Add bin to PATH
         run: echo "${{ github.workspace }}/home/nixos/bin" >> $GITHUB_PATH
       - name: Install required packages via Nix
@@ -62,11 +62,11 @@ jobs:
           # Check if our local branch has new commits compared to origin/main
           if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
             echo "changes_found=true" >> "$GITHUB_OUTPUT"
-            echo "Pushing changes to origin/nix-nightly-update..."
-            git push origin nix-nightly-update --force
+            echo "Pushing changes to origin/nix-flake-update..."
+            git push origin nix-flake-update --force
             # Build check for the PR (all hosts, each on its own system) + warms the cache
             if [ -n "${{ vars.CACHIX_CACHE_NAME }}" ]; then
-              gh workflow run nix-build.yml --ref nix-nightly-update
+              gh workflow run nix-build.yml --ref nix-flake-update
             fi
           else
             echo "changes_found=false" >> "$GITHUB_OUTPUT"
@@ -81,12 +81,12 @@ jobs:
           if [ -s pr_body.md ]; then cp pr_body.md pr_body.txt; else git log -1 --format=%b > pr_body.txt; fi
 
           # Check if PR already exists
-          PR_EXISTS=$(gh pr list --head nix-nightly-update --base main --state open --json number --jq '.[0].number')
+          PR_EXISTS=$(gh pr list --head nix-flake-update --base main --state open --json number --jq '.[0].number')
 
           if [ -n "$PR_EXISTS" ]; then
             echo "Updating existing PR #$PR_EXISTS..."
             gh pr edit "$PR_EXISTS" --title "$(cat pr_title.txt)" --body-file pr_body.txt
           else
             echo "Creating new PR..."
-            gh pr create --head nix-nightly-update --base main --title "$(cat pr_title.txt)" --body-file pr_body.txt
+            gh pr create --head nix-flake-update --base main --title "$(cat pr_title.txt)" --body-file pr_body.txt
           fi
