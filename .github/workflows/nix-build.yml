@@ -102,16 +102,16 @@ jobs:
           CACHE: https://${{ vars.CACHIX_CACHE_NAME }}.cachix.org
           TARGETS: ${{ toJson(matrix.targets) }}
         run: |
-          mapfile -t targets < <(jq -r '.[]' <<<"$TARGETS")
+          # No mapfile: macOS runners ship bash 3.2
           todo=()
-          for t in "${targets[@]}"; do
+          while IFS= read -r t; do
             # Cachix pushes whole closures, so a cached output means nothing to build
             if nix path-info --store "$CACHE" "$(nix eval --raw "$t.outPath")" &>/dev/null; then
               echo "[INF] Cached: $t"
             else
               todo+=("$t")
             fi
-          done
+          done < <(jq -r '.[]' <<<"$TARGETS")
           if (( ${#todo[@]} )); then
             nix build --no-link --print-build-logs "${todo[@]}"
           fi
