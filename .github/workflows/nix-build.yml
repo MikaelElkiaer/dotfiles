@@ -1,7 +1,7 @@
 name: Nix Build
 # Builds the fleet on matching runners: the build check for main and update PRs. The update workflows
 # dispatch it for their branches (GITHUB_TOKEN pushes don't trigger workflows), with `package` set for
-# custom-package PRs. Built paths go to Cachix, so `just switch` downloads instead of compiling.
+# custom-package PRs. The explicit packages go to Cachix, so `just switch` downloads instead of compiling.
 # - inert until repo variable CACHIX_CACHE_NAME and secret CACHIX_AUTH_TOKEN are set
 # - targets come from the flake: darwin/nixos systems + standalone home configs for other hosts,
 #   or only `package` on every system it supports
@@ -34,7 +34,9 @@ jobs:
         env:
           PACKAGE: ${{ inputs.package }}
         run: |
-          # `path:` flake refs carry no git rev, so outputs (e.g. darwin's configurationRevision) match across commits
+          # Push only the free explicit packages (with their runtime closures): build intermediates and config
+          # glue are never downloaded by `switch`, and pushing the glue would drag unfree packages into this
+          # public cache through its closure.
           # shortcut: unfree = explicit packages only; an unfree dependency of a free package would still be pushed
           # shellcheck disable=SC2016 # Nix expression, not shell
           targets=$(nix eval --json --impure --expr '
@@ -42,7 +44,7 @@ jobs:
               f = builtins.getFlake (toString ./.);
               lib = f.inputs.nixpkgs.lib;
               pkg = builtins.getEnv "PACKAGE";
-              unfree = ps: map (p: p.pname or p.name) (builtins.filter (p: p.meta.unfree or false) ps);
+              free = ps: map toString (builtins.filter (p: !(p.meta.unfree or false)) ps);
               hmPkgs = c: builtins.concatLists (map (u: u.home.packages) (builtins.attrValues c.config.home-manager.users));
               sysPkgs = c: c.config.environment.systemPackages ++ hmPkgs c;
               systemHosts = builtins.attrNames (f.darwinConfigurations // f.nixosConfigurations);
@@ -50,16 +52,16 @@ jobs:
               standalone = n: !(builtins.elem (lib.last (lib.splitString "@" n)) systemHosts);
               hosts = kind: attr: pkgsOf: keep: map (n: let c = f.${kind}.${n}; in {
                 system = c.pkgs.stdenv.hostPlatform.system;
-                target = "path:.#${kind}.\"${n}\".${attr}";
-                unfree = unfree (pkgsOf c);
+                target = ".#${kind}.\"${n}\".${attr}";
+                push = free (pkgsOf c);
               }) (builtins.filter keep (builtins.attrNames f.${kind}));
               supports = s: f.packages.${s} ? ${pkg} && lib.meta.availableOn (lib.systems.elaborate s) f.packages.${s}.${pkg};
             in
             if pkg != "" then
               map (s: {
                 system = s;
-                target = "path:.#packages.${s}.${pkg}";
-                unfree = unfree [ f.packages.${s}.${pkg} ];
+                target = ".#packages.${s}.${pkg}";
+                push = free [ f.packages.${s}.${pkg} ];
               }) (builtins.filter supports (builtins.attrNames f.packages))
             else
               hosts "darwinConfigurations" "system" sysPkgs (_: true)
@@ -76,9 +78,7 @@ jobs:
               system: .[0].system,
               "runs-on": ($runners[.[0].system] // error("no runner for \(.[0].system)")),
               targets: map(.target),
-              # Public cache: do not redistribute unfree packages
-              pushFilter: (map(.unfree[]) | unique | map(gsub("(?<c>[.+*?()\\[\\]{}|^$\\\\])"; "\\\(.c)"))
-                | if length == 0 then "" else "(\(join("|")))" end)
+              pathsToPush: (map(.push[]) | unique | join(" "))
             })}' <<<"$targets")
           jq . <<<"$matrix"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
@@ -96,22 +96,14 @@ jobs:
         with:
           name: ${{ vars.CACHIX_CACHE_NAME }}
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-          pushFilter: ${{ matrix.pushFilter }}
-      - name: Build uncached targets
+          pathsToPush: ${{ matrix.pathsToPush }}
+          # Without paths the action would push everything built
+          skipPush: ${{ matrix.pathsToPush == '' }}
+      - name: Build
         env:
-          CACHE: https://${{ vars.CACHIX_CACHE_NAME }}.cachix.org
           TARGETS: ${{ toJson(matrix.targets) }}
         run: |
           # No mapfile: macOS runners ship bash 3.2
-          todo=()
-          while IFS= read -r t; do
-            # Cachix pushes whole closures, so a cached output means nothing to build
-            if nix path-info --store "$CACHE" "$(nix eval --raw "$t.outPath")" &>/dev/null; then
-              echo "[INF] Cached: $t"
-            else
-              todo+=("$t")
-            fi
-          done < <(jq -r '.[]' <<<"$TARGETS")
-          if (( ${#todo[@]} )); then
-            nix build --no-link --print-build-logs "${todo[@]}"
-          fi
+          targets=()
+          while IFS= read -r t; do targets+=("$t"); done < <(jq -r '.[]' <<<"$TARGETS")
+          nix build --no-link --print-build-logs "${targets[@]}"
