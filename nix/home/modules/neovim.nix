@@ -40,6 +40,7 @@
     shfmt
     stylua
     taplo # TOML
+    termaid # Mermaid ascii renderer
     xmlformat
     # # Treesitter
     gcc # needed for auto install
