@@ -37,7 +37,7 @@
     sofka = {
       url = "github:nklmilojevic/sofka";
       inputs.home-manager.follows = "home-manager";
-      inputs.nixpkgs.follows = "nixpkgs";
+      # Own (stable) nixpkgs: otherwise every nixpkgs bump forces a full Rust rebuild of an unchanged sofka
     };
   };
 
