@@ -33,8 +33,8 @@ default:
 login-gh:
     gh auth login --hostname=github.com --git-protocol=https --scopes=notifications,read:packages,read:org,read:project
 
-# Build configuration and commit changes with diff
-build:
+# Commit changes with diff - based on evaluation of pending changes
+commit-diff:
     #!/usr/bin/env bash
     set -Eeuo pipefail
 
