@@ -23,7 +23,6 @@
     python313Packages.python-lsp-server
     vscode-langservers-extracted
     # roslyn-ls # WARN: Currently broken
-    terraform-lsp
     typescript-language-server
     yaml-language-server
     # Linter
