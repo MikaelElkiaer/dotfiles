@@ -165,6 +165,7 @@
           modules = [
             ./nix/nixos/configuration.nix
             ./nix/cachix.nix
+            ./nix/gc.nix
             inputs.nixos-wsl.nixosModules.default
             home-manager.nixosModules.home-manager
             { nixpkgs.config.allowUnfree = true; }
@@ -183,6 +184,7 @@
           modules = [
             ./nix/darwin/configuration.nix
             ./nix/cachix.nix
+            ./nix/gc.nix
             {
               nixpkgs.hostPlatform = info.system;
               nixpkgs.config.allowUnfree = true;

@@ -173,6 +173,11 @@
   nix = {
     package = lib.mkDefault pkgs.nixVersions.latest;
 
+    gc = {
+      automatic = true;
+      options = "--delete-older-than 14d";
+    };
+
     settings.experimental-features = [
       "flakes"
       "nix-command"
