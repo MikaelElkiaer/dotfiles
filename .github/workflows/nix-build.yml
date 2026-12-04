@@ -20,6 +20,11 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 permissions:
   contents: read
+  statuses: write # dispatched runs don't show on PRs; a commit status does
+env:
+  GH_TOKEN: ${{ github.token }}
+  STATUS_API: repos/${{ github.repository }}/statuses/${{ github.sha }}
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 jobs:
   discover:
     name: Discover targets
@@ -28,6 +33,8 @@ jobs:
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
+      - name: Report pending
+        run: gh api "$STATUS_API" -f state=pending -f context="Nix Build" -f target_url="$RUN_URL"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: DeterminateSystems/nix-installer-action@2559b44fed7d4fc978e8dd0e379661afb8b73590 # main
       - id: matrix
@@ -107,3 +114,18 @@ jobs:
           targets=()
           while IFS= read -r t; do targets+=("$t"); done < <(jq -r '.[]' <<<"$TARGETS")
           nix build --no-link --print-build-logs "${targets[@]}"
+  report:
+    name: Report status
+    needs: [discover, build]
+    if: always() && needs.discover.result != 'skipped'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULT: ${{ needs.discover.result == 'success' && needs.build.result || needs.discover.result }}
+        run: |
+          case "$RESULT" in
+            success) state=success ;;
+            cancelled) state=error ;;
+            *) state=failure ;;
+          esac
+          gh api "$STATUS_API" -f state="$state" -f context="Nix Build" -f target_url="$RUN_URL" -f description="$RESULT"
