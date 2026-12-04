@@ -32,7 +32,6 @@
     cargo
     cloud-provider-kind
     comma
-    github-copilot-cli
     dagger
     delta
     devbox
