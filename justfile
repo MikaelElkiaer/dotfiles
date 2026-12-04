@@ -144,14 +144,3 @@ _commit-or-amend msg +paths:
         echo "[INF] Creating new update commit..."
         git commit --file=<(echo "{{msg}}"; echo; cat ./diff)
     fi
-
-# Compatibility/Legacy targets
-alias darwin-switch := switch
-alias hm-switch := switch
-alias hm-update := update
-alias hm-build := build
-alias nix-switch := switch
-alias nix-update := update
-
-
-
