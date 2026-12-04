@@ -10,6 +10,7 @@ concurrency:
 permissions:
   contents: write
   actions: write
+  statuses: write
   pull-requests: write
 jobs:
   update-packages:
@@ -66,6 +67,9 @@ jobs:
             git push origin nix-flake-update --force
             # Build check for the PR (all hosts, each on its own system) + warms the cache
             if [ -n "${{ vars.CACHIX_CACHE_NAME }}" ]; then
+              # Mark the PR pending right away; nix-build.yml takes the status over once it starts
+              gh api "repos/${{ github.repository }}/statuses/$(git rev-parse HEAD)" -f state=pending \
+                -f context="Nix Build" -f description="Queued" -f target_url="${{ github.server_url }}/${{ github.repository }}/actions/workflows/nix-build.yml"
               gh workflow run nix-build.yml --ref nix-flake-update
             fi
           else
