@@ -7,15 +7,15 @@
 
 buildGoModule (finalAttrs: {
   pname = "yaml-schema-router";
-  version = "0-unstable-2026-10-01";
+  version = "unstable-2026-12-03";
   __structuredAttrs = true;
 
   src = fetchFromGitHub {
     # WARN: Using fork while waiting for https://github.com/tepea-code/yaml-schema-router/pull/4
     owner = "mikaelelkiaer";
     repo = "yaml-schema-router";
-    rev = "d73ccf7f920976251692b85264d575b1d5161d7e"; # main
-    sha256 = "sha256-b3aWOt+k3OI/83Otpuodba+Pefrmr5U7WpE1d6EcP6s=";
+    rev = "66ffac22c5f5b7ca29b03573254a7a9913eac3bb"; # main
+    sha256 = "04iklcy8791gcyd05ydkrb2d7r89yfa6pyjbnbvvrliihxw00vzr";
   };
 
   vendorHash = null;
