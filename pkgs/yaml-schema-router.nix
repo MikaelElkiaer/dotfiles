@@ -14,8 +14,8 @@ buildGoModule (finalAttrs: {
     # WARN: Using fork while waiting for https://github.com/tepea-code/yaml-schema-router/pull/4
     owner = "mikaelelkiaer";
     repo = "yaml-schema-router";
-    rev = "d73ccf7f920976251692b85264d575b1d5161d7e";
-    hash = "sha256-b3aWOt+k3OI/83Otpuodba+Pefrmr5U7WpE1d6EcP6s=";
+    rev = "d73ccf7f920976251692b85264d575b1d5161d7e"; # main
+    sha256 = "sha256-b3aWOt+k3OI/83Otpuodba+Pefrmr5U7WpE1d6EcP6s=";
   };
 
   vendorHash = null;
