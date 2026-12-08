@@ -7,14 +7,14 @@
 
 python3Packages.buildPythonApplication (finalAttrs: {
   pname = "termaid";
-  version = "0.14.1";
+  version = "0.15.0";
   pyproject = true;
 
   src = fetchFromGitHub {
     owner = "fasouto";
     repo = "termaid";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-lu22L9zOeFdCU4rYWQjStabcOIVSp9DquI2qoYLmCzg=";
+    hash = "sha256-k0bKM4QNX/8EGM0VpYfKaCWg8HrhHl935N2ImNqYv6A=";
   };
 
   build-system = [
