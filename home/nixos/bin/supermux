@@ -617,7 +617,7 @@ function mode_zoxide {
     --no-sort
   mode_preview 'test -f {1}/README.md && nvimpager -c {1}/README.md +"set ft=markdown" || test -f {1}/readme.md && nvimpager -c {1}/readme.md +"set ft=markdown" || tree -a -C -I .git -L 4 {1} 2>/dev/null || ls -la {1}'
 
-  mode_action enter   "nvim"    become "zoxide_open {1} 'nvim -c \":lua require(\\\"persistence\\\").load()\"'"
+  mode_action enter   "nvim"    become "zoxide_open {1} 'nvim -c \":lua require(\\\"session\\\").load()\"'"
   mode_action alt-enter "bash"  become "zoxide_open {1}"
   mode_action ctrl-x  "remove"  reload "zoxide remove {1}"
 
@@ -656,7 +656,7 @@ function mode_github {
   mode_source "supermux_github_query {q}" --live
   mode_preview "gh repo view {1}"
 
-  mode_action enter   "nvim"  become "github_clone_and_open {1} 'nvim -c \":lua require(\\\"persistence\\\").load()\"'"
+  mode_action enter   "nvim"  become "github_clone_and_open {1} 'nvim -c \":lua require(\\\"session\\\").load()\"'"
   mode_action tab     "bash"  become "github_clone_and_open {1}"
 
   mode_bind esc       "sessions"  mode:sessions
