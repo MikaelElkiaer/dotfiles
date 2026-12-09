@@ -6,13 +6,13 @@
 
 buildGo127Module (finalAttrs: {
   pname = "diffyml";
-  version = "1.8.4";
+  version = "1.8.5";
 
   src = fetchFromGitHub {
     owner = "szhekpisov";
     repo = "diffyml";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-nBFL6pdlpdY7Qe4CDi6acv9+KMLhlCyOVZTlPQhW/Z4=";
+    hash = "sha256-Z+wNCEodCDDYH4AqyHcfxNUj+Ay/qkF/VPwUrdfrTEM=";
   };
 
   vendorHash = "sha256-i9/7BGDMvMIbVBaYM4cMUtLzK7m7ZEdsYuvOKlLzSAo=";
