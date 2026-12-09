@@ -436,15 +436,12 @@ function supermux_command_preview {
   local green=$'\033[32m' red=$'\033[31m' bold=$'\033[1m' dim=$'\033[2m' reset=$'\033[0m'
   local word target kind
   word="$(supermux_command_word "$q")"
-  target="${word:-$sel}"
+  target="${sel:-$word}"
   [ -z "$target" ] && return 0
 
   if ! kind="$(supermux_command_kind "$target")"; then
     echo "${red}✘${reset} ${bold}${target}${reset}: not a valid command"
-    [ -z "$sel" ] || [ "$sel" = "$target" ] && return 0
-    target="$sel"
-    kind="$(supermux_command_kind "$target")" || return 0
-    echo "${dim}enter runs selection instead${reset}"
+    return 0
   fi
 
   local origin="$kind"
@@ -454,6 +451,10 @@ function supermux_command_preview {
     [ "$resolved" != "$kind" ] && origin="$kind -> $resolved"
   fi
   echo "${green}✔${reset} ${bold}${target}${reset} ${dim}${origin}${reset}"
+  # supermux_command_resolve prefers a valid query command over the selection
+  if [ -n "$word" ] && [ "$word" != "$target" ] && supermux_command_kind "$word" >/dev/null; then
+    echo "${dim}enter runs ${word} (query)${reset}"
+  fi
 
   supermux_command_manpage "$target" "$kind"
 }
