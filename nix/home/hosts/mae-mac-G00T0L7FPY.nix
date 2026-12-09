@@ -10,6 +10,7 @@
     autossh
     aws-iam-authenticator
     awscli2
+    claude-agent-acp # Needed for codecompanion.nvim
     claude-code
     crane
     cilium-cli
