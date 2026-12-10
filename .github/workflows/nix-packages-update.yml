@@ -26,7 +26,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: main
-      - uses: DeterminateSystems/nix-installer-action@9c6b7c2d7dfd40c868d9f6bd8cd9139fd5390945 # main
+      - uses: DeterminateSystems/nix-installer-action@420a879af347a08ffc8f16adc3d1c8a154d1b251 # main
       - id: set-packages
         run: |
           if [ -n "${{ github.event.inputs.package }}" ]; then
@@ -52,7 +52,7 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
-      - uses: DeterminateSystems/nix-installer-action@9c6b7c2d7dfd40c868d9f6bd8cd9139fd5390945 # main
+      - uses: DeterminateSystems/nix-installer-action@420a879af347a08ffc8f16adc3d1c8a154d1b251 # main
       - name: Configure Git
         run: |
           git config --global user.name "github-actions[bot]"
