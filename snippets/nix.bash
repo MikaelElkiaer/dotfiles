@@ -14,8 +14,9 @@ cmd() {
   # Open home-manager manpage
   man home-configuration.nix
 
-  # TODO: describe
-  nix-init -u https://github.com/fasouto/termaid ./pkgs/termaid.nix
-  # TODO: describe
-  nix build --impure --expr '(import <nixpkgs> {}).callPackage ./pkgs/termaid.nix {}' -L
+  # Generate package from URL
+  nix-init -u "$(arg:url)" "./pkgs/$(arg:name).nix"
+
+  # Build local package
+  nix build --impure --expr "(import <nixpkgs> {}).callPackage ./pkgs/$(arg:name).nix {}" -L
 }
