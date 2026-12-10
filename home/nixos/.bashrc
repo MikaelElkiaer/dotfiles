@@ -153,13 +153,6 @@ if [ -d /opt/homebrew/etc/bash_completion.d ]; then
   done
 fi
 
-# [kubeswitch](https://github.com/danielfoehrKn/kubeswitch)
-if [ "$(command -v switcher)" ]; then
-  # shellcheck source=/dev/null
-  source <(switcher init bash)
-  alias s=switch
-fi
-
 if [ "$(command -v kubectl)" ]; then
   _add_completion kubectl "kubectl completion bash"
   alias k=kubectl

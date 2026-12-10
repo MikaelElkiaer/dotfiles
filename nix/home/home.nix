@@ -28,7 +28,6 @@
   home.packages = with pkgs; [
     bash-preexec
     bat
-    bats
     cargo
     cloud-provider-kind
     comma
@@ -37,8 +36,6 @@
     devbox
     diffyml
     docker-credential-helpers
-    entr
-    expect
     fd
     file
     fluxcd
@@ -53,15 +50,9 @@
     gnused
     go
     golangci-lint
-    gotop
     gitmux
     gnumake
-    jsonnet
-    jsonnet-bundler
     just
-    jwt-cli
-    htop
-    hyperfine
     kind
     kustomize
     k9s
@@ -74,16 +65,11 @@
         kubernetes-helmPlugins.helm-schema
       ];
     })
-    kubeseal
-    kubeswitch
     lazygit
-    lnav
     ncurses
     nix-init
     nix-prefetch-git
     nodejs
-    pigz
-    pluto
     podman
     python3
     recall
