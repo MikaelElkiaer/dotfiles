@@ -2,3 +2,5 @@ home/nixos/.config/lazygit/state.yml
 home/nixos/.config/tmux/plugins/
 # Added by code-review-graph
 .code-review-graph/
+# Snippets saved from history land here, but should be moved elsewhere
+snippets/inbox.bash
