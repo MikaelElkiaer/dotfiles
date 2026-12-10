@@ -344,6 +344,13 @@ function get_commands {
     }'
 }
 
+# List public just recipes for cwd as: name \t padded-name \t dimmed-doc
+function get_just_recipes {
+  just --dump --dump-format json 2>/dev/null |
+    jq -r '.recipes[] | select(.private | not) | [.name, (.doc // "")] | @tsv' |
+    awk -F'\t' -v dim=$'\033[2m' -v reset=$'\033[0m' '{ printf "%s\t%-32s\t%s%s%s\n", $1, $1, dim, $2, reset }'
+}
+
 # First whitespace-separated word of the query
 function supermux_command_word {
   local q="${1:-}"
@@ -480,7 +487,7 @@ function supermux_recall_header {
 }
 
 export -f supermux_recall_run supermux_recall_header
-export -f get_commands supermux_command_word supermux_command_kind supermux_command_resolve supermux_command_complete supermux_command_run supermux_command_manpage supermux_command_preview
+export -f get_commands get_just_recipes supermux_command_word supermux_command_kind supermux_command_resolve supermux_command_complete supermux_command_run supermux_command_manpage supermux_command_preview
 
 # -----------------------------------------------------------------------------
 # Mode DSL Configuration Helpers
@@ -558,6 +565,12 @@ function mode_bind {
   KB_ACTIONS+=("$3")
 }
 
+# Only offer the just mode when cwd (or a parent) has a justfile
+function mode_bind_just {
+  just --summary &>/dev/null && mode_bind alt-j "just" mode:just
+  return 0
+}
+
 # -----------------------------------------------------------------------------
 # Mode Definitions
 # -----------------------------------------------------------------------------
@@ -584,6 +597,7 @@ function mode_sessions {
   mode_bind ctrl-s      "sofka"     "popupmux launch sofka"
   mode_bind ctrl-g      "lazygit"   "popupmux launch lazygit"
   mode_bind esc         "exit"      abort
+  mode_bind_just
 }
 
 function mode_windows {
@@ -605,6 +619,7 @@ function mode_windows {
   mode_bind ctrl-h      "github"    mode:github
   mode_bind ctrl-r      "recall"    mode:recall
   mode_bind ctrl-t      "command"   mode:command
+  mode_bind_just
 }
 
 function mode_zoxide {
@@ -629,6 +644,7 @@ function mode_zoxide {
   mode_bind ctrl-r      "recall"    mode:recall
   mode_bind ctrl-t      "command"   mode:command
   mode_bind ctrl-o      "sort"      toggle-sort
+  mode_bind_just
 }
 
 function mode_inventory {
@@ -650,6 +666,7 @@ function mode_inventory {
   mode_bind ctrl-h      "github"    mode:github
   mode_bind ctrl-r      "recall"    mode:recall
   mode_bind ctrl-t      "command"   mode:command
+  mode_bind_just
 }
 
 function mode_github {
@@ -666,6 +683,7 @@ function mode_github {
   mode_bind ctrl-i    "inventory" mode:inventory
   mode_bind ctrl-r    "recall"    mode:recall
   mode_bind ctrl-t    "command"   mode:command
+  mode_bind_just
 }
 
 function mode_command {
@@ -689,6 +707,27 @@ function mode_command {
   mode_bind ctrl-o      "zoxide"    mode:zoxide
   mode_bind ctrl-h      "github"    mode:github
   mode_bind ctrl-r      "recall"    mode:recall
+  mode_bind_just
+}
+
+function mode_just {
+  mode_prompt "just> "
+  mode_source "get_just_recipes" \
+    --delimiter $'\t' \
+    --display 2.. \
+    --search 1 \
+    --output 1
+  mode_preview "just --color always --show {1}"
+
+  mode_action enter     "run"   become "popupmux launch --exec 'just {1}'"
+  mode_action alt-enter "shell" become "popupmux launch 'just {1}'"
+
+  mode_bind esc         "sessions"  mode:sessions
+  mode_bind ctrl-w      "windows"   mode:windows
+  mode_bind ctrl-o      "zoxide"    mode:zoxide
+  mode_bind ctrl-h      "github"    mode:github
+  mode_bind ctrl-r      "recall"    mode:recall
+  mode_bind ctrl-t      "command"   mode:command
 }
 
 function mode_recall {
@@ -719,6 +758,7 @@ function mode_recall {
   mode_bind ctrl-i      "inventory" mode:inventory
   mode_bind ctrl-h      "github"    mode:github
   mode_bind ctrl-t      "command"   mode:command
+  mode_bind_just
 }
 
 # -----------------------------------------------------------------------------
