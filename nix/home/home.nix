@@ -43,7 +43,6 @@
     file
     fluxcd
     fzf
-    gemini-cli
     gh
     gh-dash
     gh-enhance
@@ -133,7 +132,6 @@
         ".claude/settings.json"
         # TODO: Turn into a module? Dynamically set 'credsStore' based on OS or other config
         ".config/containers/auth.json"
-        ".gemini/settings.json"
         ".gitconfig"
         ".inputrc"
       ];
