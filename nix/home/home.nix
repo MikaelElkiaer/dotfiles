@@ -38,6 +38,7 @@
     docker-credential-helpers
     fd
     file
+    flate # Local FluxCD rendering
     fluxcd
     fzf
     gh
