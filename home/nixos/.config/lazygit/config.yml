@@ -7,10 +7,7 @@ git:
   diffRenderers:
     # cycle through pagers with `|`
     - colorArg: always
-      # WARN: Workaround for non-working dark/light detection
-      # - when using delta inside lazygit
-      # - see https://github.com/jesseduffield/lazygit/issues/4550
-      command: ~/.config/lazygit/delta.sh --paging=never --true-color=never
+      command: delta --paging=never --true-color=never --{{colorScheme}}
     - colorArg: always
       command: diffyml
       type: extDiff
