@@ -286,22 +286,6 @@ EOF
   _add_completion ic-picker "_generate_ic_picker_completions"
 fi
 
-# [docker-credential-magic](https://github.com/docker-credential-magic/docker-credential-magic)
-if [ "$(command -v docker-credential-magic)" ]; then
-  DOCKER_CONFIG="$(docker-credential-magic home)"
-  export DOCKER_CONFIG
-  if ! [ -d "$DOCKER_CONFIG" ]; then
-    docker-credential-magic init
-  fi
-  if [ "$(command -v docker-credential-ghcr-login)" ]; then
-    cat <<EOF >"$DOCKER_CONFIG/etc/ghcr.yml"
-helper: ghcr-login
-domains:
-  - ghcr.io
-EOF
-  fi
-fi
-
 # Load additional profiles
 # - These are not supposed to be source-controlled
 for f in ~/.bash_profile_*; do

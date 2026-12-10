@@ -137,8 +137,6 @@
         ".gemini/settings.json"
         ".gitconfig"
         ".inputrc"
-        # WARN: Conflicts with podman
-        # ".config/containers/registries.conf"
       ];
     in
     lib.genAttrs dirs (p: link p // { recursive = true; })
