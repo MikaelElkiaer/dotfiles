@@ -1,5 +1,5 @@
 name: Nix Build
-# Builds the fleet on matching runners: the build check for main and update PRs. The update workflows
+# Builds the fleet on matching runners: the build check for main and PRs. The update workflows
 # dispatch it for their branches (GITHUB_TOKEN pushes don't trigger workflows), with `package` set for
 # custom-package PRs. The explicit packages go to Cachix, so `just switch` downloads instead of compiling.
 # - inert until repo variable CACHIX_CACHE_NAME and secret CACHIX_AUTH_TOKEN are set
@@ -7,6 +7,9 @@ name: Nix Build
 #   or only `package` on every system it supports
 on:
   push:
+    branches: [main]
+  # Renovate/manual PRs; the update PRs are pushed with GITHUB_TOKEN (no pull_request event) and dispatch instead
+  pull_request:
     branches: [main]
   workflow_dispatch:
     inputs:
@@ -23,7 +26,8 @@ permissions:
   statuses: write # dispatched runs don't show on PRs; a commit status does
 env:
   GH_TOKEN: ${{ github.token }}
-  STATUS_API: repos/${{ github.repository }}/statuses/${{ github.sha }}
+  # On PRs github.sha is the merge commit; the required check is read from the head commit
+  STATUS_API: repos/${{ github.repository }}/statuses/${{ github.event.pull_request.head.sha || github.sha }}
   RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 jobs:
   discover:
