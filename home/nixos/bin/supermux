@@ -151,7 +151,9 @@ function find_session_by_kube {
   while IFS=';' read -r sess_id sess_name; do
     local clean_id="${sess_id#\$}"
     local cfg="$HOME/.kube/config-tmux-$clean_id"
-    if [ -f "$cfg" ] && grep -q -F "$target_cluster" "$cfg" 2>/dev/null; then
+    [ -f "$cfg" ] || continue
+    if { [ -f "$target_cluster" ] && cmp -s "$target_cluster" "$cfg"; } ||
+       { [ ! -f "$target_cluster" ] && grep -q -F "$target_cluster" "$cfg" 2>/dev/null; }; then
       echo "$sess_id;$sess_name"
       return 0
     fi
@@ -240,12 +242,23 @@ function ic_connect {
 function ic_use {
   local cluster="$1" sess_id="${2:-$(tmux display-message -p '#{session_id}')}" tmp
   tmp="$(mktemp "$HOME/.kube/.config-tmux-XXXXXX")"
-  if ! ic get cluster-kubeconfig --cluster-id "$cluster" >"$tmp"; then
+  # A file path (kubeconfig mode) is copied, anything else is an ic cluster id
+  if ! { if [ -f "$cluster" ]; then cat "$cluster"; else ic get cluster-kubeconfig --cluster-id "$cluster"; fi; } >"$tmp"; then
     rm -f "$tmp"
     tmux display-message "supermux: failed to fetch kubeconfig for $cluster"
     return 1
   fi
   mv "$tmp" "$HOME/.kube/config-tmux-${sess_id#\$}"
+}
+
+# List ~/.kube/config-* files (minus per-session config-tmux-*) as: path \t name
+function get_kubeconfigs {
+  local f
+  for f in "$HOME"/.kube/config-*; do
+    [ -f "$f" ] || continue
+    [[ "${f##*/}" == config-tmux-* ]] && continue
+    printf '%s\t%s\n' "$f" "${f##*/config-}"
+  done
 }
 
 function get_github_user {
@@ -466,7 +479,7 @@ function supermux_command_preview {
   supermux_command_manpage "$target" "$kind"
 }
 
-export -f shortpath shorten_path format_path get_pad_width get_tmux_sessions get_tmux_windows zoxide_query tmux_new_session find_session_by_path find_session_by_kube prompt_session_conflict zoxide_open ic_connect ic_use get_github_user github_clone_and_open supermux_github_query
+export -f shortpath shorten_path format_path get_pad_width get_tmux_sessions get_tmux_windows zoxide_query tmux_new_session find_session_by_path find_session_by_kube prompt_session_conflict zoxide_open ic_connect ic_use get_kubeconfigs get_github_user github_clone_and_open supermux_github_query
 # Usage: supermux_recall_run <exec|shell> <h|s> <command|snippet-id>
 # Runs in the supermux pane's cwd (the pane supermux was opened from).
 function supermux_recall_run {
@@ -597,6 +610,7 @@ function mode_sessions {
   mode_bind ctrl-s      "sofka"     "popupmux launch sofka"
   mode_bind ctrl-g      "lazygit"   "popupmux launch lazygit"
   mode_bind esc         "exit"      abort
+  mode_bind alt-k       "kubeconfig" mode:kubeconfig
   mode_bind_just
 }
 
@@ -614,6 +628,7 @@ function mode_windows {
   mode_action ctrl-x  "delete"  reload "tmux_cleanup -w {1}"
 
   mode_bind esc         "sessions"  mode:sessions
+  mode_bind alt-k       "kubeconfig" mode:kubeconfig
   mode_bind ctrl-o      "zoxide"    mode:zoxide
   mode_bind ctrl-i      "inventory" mode:inventory
   mode_bind ctrl-h      "github"    mode:github
@@ -638,6 +653,7 @@ function mode_zoxide {
   mode_action ctrl-x  "remove"  reload "zoxide remove {1}"
 
   mode_bind esc         "sessions"  mode:sessions
+  mode_bind alt-k       "kubeconfig" mode:kubeconfig
   mode_bind ctrl-w      "windows"   mode:windows
   mode_bind ctrl-i      "inventory" mode:inventory
   mode_bind ctrl-h      "github"    mode:github
@@ -661,8 +677,32 @@ function mode_inventory {
   mode_action alt-enter "bash"  become "ic_connect {1}"
 
   mode_bind esc         "sessions"  mode:sessions
+  mode_bind alt-k       "kubeconfig" mode:kubeconfig
   mode_bind ctrl-w      "windows"   mode:windows
   mode_bind ctrl-o      "zoxide"    mode:zoxide
+  mode_bind ctrl-h      "github"    mode:github
+  mode_bind ctrl-r      "recall"    mode:recall
+  mode_bind ctrl-t      "command"   mode:command
+  mode_bind_just
+}
+
+function mode_kubeconfig {
+  mode_prompt "kubeconfig> "
+  mode_source "get_kubeconfigs" \
+    --delimiter $'\t' \
+    --display 2 \
+    --search 2 \
+    --output 1
+  mode_preview "bat --language=yaml --style=plain --color=always {1} 2>/dev/null || cat {1}"
+
+  mode_action enter     "sofka" become "ic_connect {1} sofka"
+  mode_action tab       "use"   become "ic_use {1}"
+  mode_action alt-enter "bash"  become "ic_connect {1}"
+
+  mode_bind esc         "sessions"  mode:sessions
+  mode_bind ctrl-w      "windows"   mode:windows
+  mode_bind ctrl-o      "zoxide"    mode:zoxide
+  mode_bind ctrl-i      "inventory" mode:inventory
   mode_bind ctrl-h      "github"    mode:github
   mode_bind ctrl-r      "recall"    mode:recall
   mode_bind ctrl-t      "command"   mode:command
@@ -678,6 +718,7 @@ function mode_github {
   mode_action tab     "bash"  become "github_clone_and_open {1}"
 
   mode_bind esc       "sessions"  mode:sessions
+  mode_bind alt-k     "kubeconfig" mode:kubeconfig
   mode_bind ctrl-w    "windows"   mode:windows
   mode_bind ctrl-o    "zoxide"    mode:zoxide
   mode_bind ctrl-i    "inventory" mode:inventory
@@ -703,6 +744,7 @@ function mode_command {
   mode_bind start,change ""         "fzf:transform-search(supermux_command_word {q})"
   mode_bind tab         "complete"  "fzf:transform-query(supermux_command_complete {q} {1})"
   mode_bind esc         "sessions"  mode:sessions
+  mode_bind alt-k       "kubeconfig" mode:kubeconfig
   mode_bind ctrl-w      "windows"   mode:windows
   mode_bind ctrl-o      "zoxide"    mode:zoxide
   mode_bind ctrl-h      "github"    mode:github
@@ -723,6 +765,7 @@ function mode_just {
   mode_action alt-enter "shell" become "popupmux launch 'just {1}'"
 
   mode_bind esc         "sessions"  mode:sessions
+  mode_bind alt-k       "kubeconfig" mode:kubeconfig
   mode_bind ctrl-w      "windows"   mode:windows
   mode_bind ctrl-o      "zoxide"    mode:zoxide
   mode_bind ctrl-h      "github"    mode:github
@@ -753,6 +796,7 @@ function mode_recall {
   # Header shows where the command will run and the current source
   mode_bind load        ""          "fzf:transform-header(supermux_recall_header '$state')"
   mode_bind esc         "sessions"  mode:sessions
+  mode_bind alt-k       "kubeconfig" mode:kubeconfig
   mode_bind ctrl-w      "windows"   mode:windows
   mode_bind ctrl-o      "zoxide"    mode:zoxide
   mode_bind ctrl-i      "inventory" mode:inventory
