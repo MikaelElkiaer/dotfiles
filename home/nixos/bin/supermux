@@ -499,7 +499,17 @@ function supermux_recall_header {
   recall _header -short --state "$1"
 }
 
-export -f supermux_recall_run supermux_recall_header
+# Modes reachable from sessions and help, as: key \t mode \t padded-mode dimmed-key
+# just is only offered when cwd (or a parent) has a justfile.
+function supermux_mode_keys {
+  {
+    printf '%s\t%s\n' alt-w windows alt-o zoxide alt-i inventory alt-k kubeconfig \
+      alt-h github alt-r recall alt-t command
+    just --summary &>/dev/null && printf '%s\t%s\n' alt-j just
+  } | awk -F'\t' -v dim=$'\033[2m' -v reset=$'\033[0m' '{ printf "%s\t%s\t%-12s%s%s%s\n", $1, $2, $2, dim, $1, reset }'
+}
+
+export -f supermux_recall_run supermux_recall_header supermux_mode_keys
 export -f get_commands get_just_recipes supermux_command_word supermux_command_kind supermux_command_resolve supermux_command_complete supermux_command_run supermux_command_manpage supermux_command_preview
 
 # -----------------------------------------------------------------------------
@@ -578,10 +588,12 @@ function mode_bind {
   KB_ACTIONS+=("$3")
 }
 
-# Only offer the just mode when cwd (or a parent) has a justfile
-function mode_bind_just {
-  just --summary &>/dev/null && mode_bind alt-j "just" mode:just
-  return 0
+# Bind the alt- mode keys, unlabelled; the help mode lists them
+function mode_bind_modes {
+  local key mode _
+  while IFS=$'\t' read -r key mode _; do
+    mode_bind "$key" "" "mode:$mode"
+  done < <(supermux_mode_keys)
 }
 
 # -----------------------------------------------------------------------------
@@ -601,17 +613,25 @@ function mode_sessions {
   mode_action enter   "select"  become "tmux switch-client -t {1}"
   mode_action ctrl-x  "delete"  reload "tmux_cleanup -s {1}"
 
-  mode_bind ctrl-w      "windows"   mode:windows
-  mode_bind ctrl-o      "zoxide"    mode:zoxide
-  mode_bind ctrl-i      "inventory" mode:inventory
-  mode_bind ctrl-h      "github"    mode:github
-  mode_bind ctrl-r      "recall"    mode:recall
-  mode_bind ctrl-t      "command"   mode:command
+  # Only sessions and help switch modes; the others return here on esc
+  mode_bind_modes
+  mode_bind alt-/       "help"      mode:help
   mode_bind ctrl-s      "sofka"     "popupmux launch sofka"
   mode_bind ctrl-g      "lazygit"   "popupmux launch lazygit"
   mode_bind esc         "exit"      abort
-  mode_bind alt-k       "kubeconfig" mode:kubeconfig
-  mode_bind_just
+}
+
+function mode_help {
+  mode_prompt "help> "
+  mode_source "supermux_mode_keys" \
+    --delimiter $'\t' \
+    --display 3 \
+    --output 2
+
+  mode_action enter     "select"  become "$SELF --mode {2}"
+
+  mode_bind_modes
+  mode_bind esc         "sessions"  mode:sessions
 }
 
 function mode_windows {
@@ -628,13 +648,6 @@ function mode_windows {
   mode_action ctrl-x  "delete"  reload "tmux_cleanup -w {1}"
 
   mode_bind esc         "sessions"  mode:sessions
-  mode_bind alt-k       "kubeconfig" mode:kubeconfig
-  mode_bind ctrl-o      "zoxide"    mode:zoxide
-  mode_bind ctrl-i      "inventory" mode:inventory
-  mode_bind ctrl-h      "github"    mode:github
-  mode_bind ctrl-r      "recall"    mode:recall
-  mode_bind ctrl-t      "command"   mode:command
-  mode_bind_just
 }
 
 function mode_zoxide {
@@ -653,14 +666,7 @@ function mode_zoxide {
   mode_action ctrl-x  "remove"  reload "zoxide remove {1}"
 
   mode_bind esc         "sessions"  mode:sessions
-  mode_bind alt-k       "kubeconfig" mode:kubeconfig
-  mode_bind ctrl-w      "windows"   mode:windows
-  mode_bind ctrl-i      "inventory" mode:inventory
-  mode_bind ctrl-h      "github"    mode:github
-  mode_bind ctrl-r      "recall"    mode:recall
-  mode_bind ctrl-t      "command"   mode:command
   mode_bind ctrl-o      "sort"      toggle-sort
-  mode_bind_just
 }
 
 function mode_inventory {
@@ -677,13 +683,6 @@ function mode_inventory {
   mode_action alt-enter "bash"  become "ic_connect {1}"
 
   mode_bind esc         "sessions"  mode:sessions
-  mode_bind alt-k       "kubeconfig" mode:kubeconfig
-  mode_bind ctrl-w      "windows"   mode:windows
-  mode_bind ctrl-o      "zoxide"    mode:zoxide
-  mode_bind ctrl-h      "github"    mode:github
-  mode_bind ctrl-r      "recall"    mode:recall
-  mode_bind ctrl-t      "command"   mode:command
-  mode_bind_just
 }
 
 function mode_kubeconfig {
@@ -700,13 +699,6 @@ function mode_kubeconfig {
   mode_action alt-enter "bash"  become "ic_connect {1}"
 
   mode_bind esc         "sessions"  mode:sessions
-  mode_bind ctrl-w      "windows"   mode:windows
-  mode_bind ctrl-o      "zoxide"    mode:zoxide
-  mode_bind ctrl-i      "inventory" mode:inventory
-  mode_bind ctrl-h      "github"    mode:github
-  mode_bind ctrl-r      "recall"    mode:recall
-  mode_bind ctrl-t      "command"   mode:command
-  mode_bind_just
 }
 
 function mode_github {
@@ -718,13 +710,6 @@ function mode_github {
   mode_action tab     "bash"  become "github_clone_and_open {1}"
 
   mode_bind esc       "sessions"  mode:sessions
-  mode_bind alt-k     "kubeconfig" mode:kubeconfig
-  mode_bind ctrl-w    "windows"   mode:windows
-  mode_bind ctrl-o    "zoxide"    mode:zoxide
-  mode_bind ctrl-i    "inventory" mode:inventory
-  mode_bind ctrl-r    "recall"    mode:recall
-  mode_bind ctrl-t    "command"   mode:command
-  mode_bind_just
 }
 
 function mode_command {
@@ -744,12 +729,6 @@ function mode_command {
   mode_bind start,change ""         "fzf:transform-search(supermux_command_word {q})"
   mode_bind tab         "complete"  "fzf:transform-query(supermux_command_complete {q} {1})"
   mode_bind esc         "sessions"  mode:sessions
-  mode_bind alt-k       "kubeconfig" mode:kubeconfig
-  mode_bind ctrl-w      "windows"   mode:windows
-  mode_bind ctrl-o      "zoxide"    mode:zoxide
-  mode_bind ctrl-h      "github"    mode:github
-  mode_bind ctrl-r      "recall"    mode:recall
-  mode_bind_just
 }
 
 function mode_just {
@@ -765,12 +744,6 @@ function mode_just {
   mode_action alt-enter "shell" become "popupmux launch 'just {1}'"
 
   mode_bind esc         "sessions"  mode:sessions
-  mode_bind alt-k       "kubeconfig" mode:kubeconfig
-  mode_bind ctrl-w      "windows"   mode:windows
-  mode_bind ctrl-o      "zoxide"    mode:zoxide
-  mode_bind ctrl-h      "github"    mode:github
-  mode_bind ctrl-r      "recall"    mode:recall
-  mode_bind ctrl-t      "command"   mode:command
 }
 
 function mode_recall {
@@ -796,13 +769,6 @@ function mode_recall {
   # Header shows where the command will run and the current source
   mode_bind load        ""          "fzf:transform-header(supermux_recall_header '$state')"
   mode_bind esc         "sessions"  mode:sessions
-  mode_bind alt-k       "kubeconfig" mode:kubeconfig
-  mode_bind ctrl-w      "windows"   mode:windows
-  mode_bind ctrl-o      "zoxide"    mode:zoxide
-  mode_bind ctrl-i      "inventory" mode:inventory
-  mode_bind ctrl-h      "github"    mode:github
-  mode_bind ctrl-t      "command"   mode:command
-  mode_bind_just
 }
 
 # -----------------------------------------------------------------------------
@@ -886,6 +852,7 @@ function _exec_fzf {
       ACTION_BINDS+=(--bind="$key:become($cmd)")
     fi
   done
+
 
   # Build keybinding bindings
   for idx in "${!KB_KEYS[@]}"; do
