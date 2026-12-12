@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# nvim as a pager (-p) or highlighting cat (-c). Default: cat if it fits the terminal.
+# Slimmed down from https://github.com/lucc/nvimpager (BSD-2-clause, (c) 2017 Lucas Hoffmann).
+# Config and cat renderer: ~/.config/nvimpager/
+set -euo pipefail
+export NVIM_APPNAME=nvimpager
+
+mode=auto
+case ${1:-} in
+-c) mode="cat" && shift ;;
+-p) mode=pager && shift ;;
+-h | --help)
+  echo "Usage: ${0##*/} [-c|-p] [files and nvim options]"
+  exit
+  ;;
+esac
+
+[[ $mode == auto && ! -t 1 ]] && exec cat "$@"
+
+# Read stdin into a temp file when given "-" or no files
+files=0
+for a in "$@"; do [[ -f $a ]] && files=$((files + 1)); done
+if [[ ! -t 0 && ($files -eq 0 || " $* " == *" - "*) ]]; then
+  tmp=$(mktemp)
+  trap 'rm -f "$tmp"' EXIT
+  cat >"$tmp"
+  args=()
+  for a in "$@"; do [[ $a == - ]] || args+=("$a"); done
+  set -- "$tmp" ${args[@]+"${args[@]}"}
+fi
+
+if [[ $mode == auto ]]; then
+  mode=pager
+  ((files <= 1)) && (($(cat -- "${1:-/dev/null}" 2>/dev/null | wc -l) <= $(tput lines))) && mode="cat"
+fi
+
+# no exec: the EXIT trap must remove the temp file
+if [[ $mode == cat ]]; then
+  nvim --headless -R "$@" +'lua require("nvimpager.cat").run()'
+else
+  nvim -R "$@"
+fi
