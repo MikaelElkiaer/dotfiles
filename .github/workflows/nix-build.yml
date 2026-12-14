@@ -36,12 +36,33 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
+      reused: ${{ steps.reuse.outputs.pr }}
     steps:
       - name: Report pending
         run: gh api "$STATUS_API" -f state=pending -f context="Nix Build" -f target_url="$RUN_URL"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: DeterminateSystems/nix-installer-action@c8249a3f7a40404c74628cf4686960563414c544 # main
+      - name: Reuse the merged PR's build
+        id: reuse
+        if: github.event_name == 'push'
+        env:
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          # A merged PR whose head has this exact tree was already built and checked; its paths are in Cachix
+          pr=$(gh api "repos/$REPO/commits/$SHA/pulls" -q '.[0] | select(.) | "\(.number) \(.head.sha)"')
+          [ -n "$pr" ] || exit 0
+          read -r num head <<<"$pr"
+          state=$(gh api "repos/$REPO/commits/$head/status" -q '[.statuses[] | select(.context == "Nix Build") | .state][0] // empty')
+          tree() { gh api "repos/$REPO/commits/$1" -q .commit.tree.sha; }
+          if [ "$state" = success ] && [ "$(tree "$SHA")" = "$(tree "$head")" ]; then
+            echo "[INF] Same tree as #$num, already built"
+            echo "pr=$num" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.reuse.outputs.pr == ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - if: steps.reuse.outputs.pr == ''
+        uses: DeterminateSystems/nix-installer-action@c8249a3f7a40404c74628cf4686960563414c544 # main
       - id: matrix
+        if: steps.reuse.outputs.pr == ''
         env:
           PACKAGE: ${{ inputs.package }}
         run: |
@@ -96,6 +117,7 @@ jobs:
   build:
     name: Build ${{ matrix.system }}
     needs: discover
+    if: needs.discover.outputs.reused == ''
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.discover.outputs.matrix) }}
@@ -125,9 +147,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - env:
+          REUSED: ${{ needs.discover.outputs.reused }}
           RESULT: ${{ needs.discover.result == 'success' && needs.build.result || needs.discover.result }}
         run: |
+          if [ -n "$REUSED" ]; then RESULT="reused #$REUSED"; fi
           case "$RESULT" in
+            "reused #"*) state=success ;;
             success) state=success ;;
             cancelled) state=error ;;
             *) state=failure ;;
