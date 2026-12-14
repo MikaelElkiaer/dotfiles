@@ -1,5 +1,17 @@
 # Avoid accidentally quitting - use ^C instead
 confirmOnQuit: true
+# Full-screen diffview-plus.nvim; diffview is interactive, so it can't be a diffRenderer
+customCommands:
+  - key: "<ctrl+v>"
+    context: "commits,subCommits"
+    description: "Open commit in diffview"
+    output: terminal
+    command: nvim -c 'DiffviewOpen {{.SelectedCommit.Hash}}^!'
+  - key: "<ctrl+v>"
+    context: "files"
+    description: "Open working tree changes in diffview"
+    output: terminal
+    command: nvim -c 'DiffviewOpen'
 git:
   commit:
     signOff: true
