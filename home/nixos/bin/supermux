@@ -504,7 +504,7 @@ function supermux_recall_header {
 function supermux_mode_keys {
   {
     printf '%s\t%s\n' alt-w windows alt-o zoxide alt-i inventory alt-k kubeconfig \
-      alt-h github alt-r recall alt-t command
+      alt-h github alt-r recall alt-c command
     just --summary &>/dev/null && printf '%s\t%s\n' alt-j just
   } | awk -F'\t' -v dim=$'\033[2m' -v reset=$'\033[0m' '{ printf "%s\t%s\t%-12s%s%s%s\n", $1, $2, $2, dim, $1, reset }'
 }
