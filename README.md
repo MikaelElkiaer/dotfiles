@@ -72,10 +72,17 @@ They are listed in `~/.dotfiles` and synced with a password manager:
 
 ```bash
 just secrets-push  # upload local files listed in ~/.dotfiles (creates or updates items)
-just secrets-pull  # write vault items to their paths (shows a diff and asks before overwriting)
+just secrets-pull  # write vault items to their paths
 ```
 
-Both commands use `fzf` to select items (all are selected by default).
+Both commands list only files that differ, in `fzf` with a diff preview (all are selected by default).
+A content hash per file is recorded at each sync (`$XDG_STATE_HOME/dotfiles-secrets/base`), so each file is shown as:
+
+- `push`: changed locally since the last sync (or not in the vault yet)
+- `pull`: changed in the vault since the last sync (or missing locally)
+- `conflict`: changed on both sides, or never synced; asks before overwriting
+
+Deletions are never synced.
 
 `~/.dotfiles` holds `key=value` settings followed by one path per line, and is itself synced, so a fresh machine only needs `just secrets-pull`:
 
