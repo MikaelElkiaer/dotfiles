@@ -8,10 +8,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 permissions:
-  contents: write
-  actions: write
-  statuses: write
-  pull-requests: write
+  contents: read # pushes and PRs use UPDATE_PAT: checks on PRs made with GITHUB_TOKEN wait for manual approval
 jobs:
   update-packages:
     name: Flake Update
@@ -21,6 +18,7 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+          persist-credentials: false
       - uses: DeterminateSystems/nix-installer-action@c8249a3f7a40404c74628cf4686960563414c544 # main
       - name: Configure Git
         run: |
@@ -55,7 +53,7 @@ jobs:
       - name: Check for changes and Push
         id: check_changes
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.UPDATE_PAT }}
         run: |
           # Fetch the main branch to ensure origin/main reference is present and correct
           git fetch origin main
@@ -64,14 +62,8 @@ jobs:
           if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
             echo "changes_found=true" >> "$GITHUB_OUTPUT"
             echo "Pushing changes to origin/nix-flake-update..."
+            gh auth setup-git
             git push origin nix-flake-update --force
-            # Build check for the PR (all hosts, each on its own system) + warms the cache
-            if [ -n "${{ vars.CACHIX_CACHE_NAME }}" ]; then
-              # Mark the PR pending right away; nix-build.yml takes the status over once it starts
-              gh api "repos/${{ github.repository }}/statuses/$(git rev-parse HEAD)" -f state=pending \
-                -f context="Nix Build" -f description="Queued" -f target_url="${{ github.server_url }}/${{ github.repository }}/actions/workflows/nix-build.yml"
-              gh workflow run nix-build.yml --ref nix-flake-update
-            fi
           else
             echo "changes_found=false" >> "$GITHUB_OUTPUT"
             echo "No changes were committed by 'just update'."
@@ -79,7 +71,7 @@ jobs:
       - name: Create or Update Pull Request
         if: steps.check_changes.outputs.changes_found == 'true'
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.UPDATE_PAT }}
         run: |
           git log -1 --format=%s > pr_title.txt
           if [ -s pr_body.md ]; then cp pr_body.md pr_body.txt; else git log -1 --format=%b > pr_body.txt; fi

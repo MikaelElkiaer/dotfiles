@@ -1,14 +1,13 @@
 name: Nix Build
-# Builds the fleet on matching runners: the build check for main and PRs. The update workflows
-# dispatch it for their branches (GITHUB_TOKEN pushes don't trigger workflows), with `package` set for
-# custom-package PRs. The explicit packages go to Cachix, so `just switch` downloads instead of compiling.
+# Builds the fleet on matching runners: the build check for main and PRs. Custom-package PRs
+# (branch nix-update-<package>) build only that package.
+# The explicit packages go to Cachix, so `just switch` downloads instead of compiling.
 # - inert until repo variable CACHIX_CACHE_NAME and secret CACHIX_AUTH_TOKEN are set
 # - targets come from the flake: darwin/nixos systems + standalone home configs for other hosts,
 #   or only `package` on every system it supports
 on:
   push:
     branches: [main]
-  # Renovate/manual PRs; the update PRs are pushed with GITHUB_TOKEN (no pull_request event) and dispatch instead
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -23,12 +22,9 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 permissions:
   contents: read
-  statuses: write # dispatched runs don't show on PRs; a commit status does
+  checks: read # the merged PR's result
 env:
   GH_TOKEN: ${{ github.token }}
-  # On PRs github.sha is the merge commit; the required check is read from the head commit
-  STATUS_API: repos/${{ github.repository }}/statuses/${{ github.event.pull_request.head.sha || github.sha }}
-  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 jobs:
   discover:
     name: Discover targets
@@ -38,8 +34,6 @@ jobs:
       matrix: ${{ steps.matrix.outputs.matrix }}
       reused: ${{ steps.reuse.outputs.pr }}
     steps:
-      - name: Report pending
-        run: gh api "$STATUS_API" -f state=pending -f context="Nix Build" -f target_url="$RUN_URL"
       - name: Reuse the merged PR's build
         id: reuse
         if: github.event_name == 'push'
@@ -51,7 +45,7 @@ jobs:
           pr=$(gh api "repos/$REPO/commits/$SHA/pulls" -q '.[0] | select(.) | "\(.number) \(.head.sha)"')
           [ -n "$pr" ] || exit 0
           read -r num head <<<"$pr"
-          state=$(gh api "repos/$REPO/commits/$head/status" -q '[.statuses[] | select(.context == "Nix Build") | .state][0] // empty')
+          state=$(gh api "repos/$REPO/commits/$head/check-runs?check_name=Nix%20Build" -q '.check_runs[0].conclusion // empty')
           tree() { gh api "repos/$REPO/commits/$1" -q .commit.tree.sha; }
           if [ "$state" = success ] && [ "$(tree "$SHA")" = "$(tree "$head")" ]; then
             echo "[INF] Same tree as #$num, already built"
@@ -65,7 +59,9 @@ jobs:
         if: steps.reuse.outputs.pr == ''
         env:
           PACKAGE: ${{ inputs.package }}
+          HEAD_REF: ${{ github.head_ref }}
         run: |
+          case "$HEAD_REF" in nix-update-*) export PACKAGE="${HEAD_REF#nix-update-}" ;; esac
           # Push only the free explicit packages (with their runtime closures): build intermediates and config
           # glue are never downloaded by `switch`, and pushing the glue would drag unfree packages into this
           # public cache through its closure.
@@ -140,21 +136,16 @@ jobs:
           targets=()
           while IFS= read -r t; do targets+=("$t"); done < <(jq -r '.[]' <<<"$TARGETS")
           nix build --no-link --print-build-logs "${targets[@]}"
-  report:
-    name: Report status
+  check:
+    name: Nix Build # the check the ruleset requires
     needs: [discover, build]
+    # always(): a skipped required check counts as passed, so a failed build must fail here
     if: always() && needs.discover.result != 'skipped'
     runs-on: ubuntu-latest
     steps:
       - env:
           REUSED: ${{ needs.discover.outputs.reused }}
-          RESULT: ${{ needs.discover.result == 'success' && needs.build.result || needs.discover.result }}
+          RESULT: ${{ needs.build.result }}
         run: |
-          if [ -n "$REUSED" ]; then RESULT="reused #$REUSED"; fi
-          case "$RESULT" in
-            "reused #"*) state=success ;;
-            success) state=success ;;
-            cancelled) state=error ;;
-            *) state=failure ;;
-          esac
-          gh api "$STATUS_API" -f state="$state" -f context="Nix Build" -f target_url="$RUN_URL" -f description="$RESULT"
+          echo "[INF] Build: $RESULT${REUSED:+, reused #$REUSED}"
+          [ -n "$REUSED" ] || [ "$RESULT" = success ]
