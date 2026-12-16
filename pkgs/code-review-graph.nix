@@ -19,7 +19,7 @@ let
 in
 pyPkgs.buildPythonApplication (finalAttrs: {
   pname = "code-review-graph";
-  version = "2.4.0";
+  version = "2.4.0.1";
   pyproject = true;
   __structuredAttrs = true;
 
@@ -27,7 +27,7 @@ pyPkgs.buildPythonApplication (finalAttrs: {
     owner = "tirth8205";
     repo = "code-review-graph";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-prDngvKn/a4V6iegxqiZMrC+OmO+ywM9yNE/mf8BKN4=";
+    hash = "sha256-j4ZEQyydtcT9XTA1xvim3yT/2hXTcL5HQBoRCmh9tUM=";
   };
 
   # Upstream bounds are CI-tested floors/ceilings, nixpkgs ships
