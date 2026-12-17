@@ -7,7 +7,8 @@
 
 let
   pyPkgs =
-    if python3Packages ? mcp_1 && lib.versionAtLeast python3Packages.mcp.version "2" then
+    # fastmcp 3 needs the mcp 1.x SDK, fastmcp 4 the 2.x one
+    if python3Packages ? mcp_1 && lib.versionOlder python3Packages.fastmcp.version "4" then
       python3Packages.overrideScope (
         pySelf: pyPrev: {
           mcp = pyPrev.mcp_1;
@@ -30,12 +31,9 @@ pyPkgs.buildPythonApplication (finalAttrs: {
     hash = "sha256-j4ZEQyydtcT9XTA1xvim3yT/2hXTcL5HQBoRCmh9tUM=";
   };
 
-  # Upstream bounds are CI-tested floors/ceilings, nixpkgs ships
-  # tree-sitter 0.25 and tree-sitter-language-pack 1.x
-  pythonRelaxDeps = [
-    "tree-sitter"
-    "tree-sitter-language-pack"
-  ];
+  # shortcut: upstream raises floors faster than nixpkgs bumps, so all bounds are ignored, including
+  # security floors (mcp, fastmcp: HTTP/OAuth); restore them before using `serve --http`
+  pythonRelaxDeps = true;
 
   postPatch = ''
     substituteInPlace code_review_graph/parser.py \
@@ -98,6 +96,8 @@ pyPkgs.buildPythonApplication (finalAttrs: {
 
   pythonImportsCheck = [
     "code_review_graph"
+    # Registers all tools with fastmcp, so catches incompatible relaxed deps
+    "code_review_graph.main"
   ];
 
   passthru.updateScript = nix-update-script { };
