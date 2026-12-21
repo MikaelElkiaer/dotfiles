@@ -104,8 +104,9 @@ if [ -f ~/.profile ]; then
 fi
 
 # Nix and Home-Manager
-if ! [[ "$PATH" == *"$HOME/.nix-profile/bin"* ]]; then
-  export PATH="$HOME/.nix-profile/bin:$PATH"
+# - also when after /bin: macOS path_helper moves system dirs first in nested login shells (e.g. tmux)
+if [[ ":$PATH:" != *":$HOME/.nix-profile/bin:"* || ":$PATH:" == *":/bin:"*"$HOME/.nix-profile/bin:"* ]]; then
+  export PATH="$HOME/.nix-profile/bin:/run/current-system/sw/bin:$PATH"
 fi
 # Dotfiles
 if ! [[ "$PATH" == *"$HOME/bin"* ]]; then
@@ -122,12 +123,6 @@ fi
 # Go
 if ! [[ "$PATH" == *"$HOME/go/bin"* ]]; then
   export PATH="$PATH:$HOME/go/bin"
-fi
-
-# Ensure the nix-provided bash is used if available
-_SHELL=$(which bash)
-if [ -n "$_SHELL" ]; then
-  SHELL="$_SHELL"
 fi
 
 # Place completions here for lazy loading

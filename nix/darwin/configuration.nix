@@ -2,6 +2,8 @@
   ...
 }:
 {
+  environment.shells = [ "/Users/mae/.nix-profile/bin/bash" ];
+
   # List packages installed in system profile. To search by name, run:
   # $ nix-env -qaP | grep wget
   environment.systemPackages = [
@@ -12,7 +14,7 @@
 
   # Manage Homebrew
   # - needs to be installed manually
-  # - e.g. `/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"`
+  # - e.g. `bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"`
   homebrew = {
     enable = true;
     brews = [
