@@ -2,6 +2,8 @@
   ...
 }:
 {
+  documentation.enable = true;
+
   environment.shells = [ "/Users/mae/.nix-profile/bin/bash" ];
 
   # List packages installed in system profile. To search by name, run:
@@ -57,22 +59,16 @@
   nix.settings.experimental-features = "nix-command flakes";
 
   # Enable finger print for sudo
-  security.pam.services.sudo_local.enable = true;
-  security.pam.services.sudo_local.reattach = true;
-  security.pam.services.sudo_local.touchIdAuth = true;
+  security.pam.services.sudo_local = {
+    enable = true;
+    reattach = true;
+    touchIdAuth = true;
+  };
 
-  services.aerospace.enable = true;
-  services.aerospace.settings =
-    let
-      toml = builtins.fromTOML (builtins.readFile ./aerospace.toml);
-    in
-    toml;
-
-  # Enable alternative shell support in nix-darwin.
-  # programs.fish.enable = true;
-
-  # Set Git commit hash for darwin-version.
-  # system.configurationRevision = self.rev or self.dirtyRev or null; # Handled in flake.nix
+  services.aerospace = {
+    enable = true;
+    settings = builtins.fromTOML (builtins.readFile ./aerospace.toml);
+  };
 
   system.defaults.dock.autohide = true;
   system.defaults.NSGlobalDomain._HIHideMenuBar = true;
@@ -82,16 +78,5 @@
   # Used for backwards compatibility, please read the changelog before changing.
   # $ darwin-rebuild changelog
   system.stateVersion = 6;
-
-  # The platform the configuration will be used on.
-  # nixpkgs.hostPlatform = "aarch64-darwin"; # Handled in flake.nix
-  #
-
-  # FIXME: 2026-07-05 Temporary work-around for nix-darwing build
-  # failure on nixpkgs-unstable
-  #
-  # https://github.com/nix-darwin/nix-darwin/issues/1817
-  #
-  documentation.enable = false;
   system.tools.darwin-uninstaller.enable = false;
 }
