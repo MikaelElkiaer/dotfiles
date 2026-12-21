@@ -78,7 +78,11 @@
   };
 
   system.defaults.dock.autohide = true;
+  # Keep Spaces in a fixed order, recommended by AeroSpace
+  system.defaults.dock.mru-spaces = false;
   system.defaults.NSGlobalDomain._HIHideMenuBar = true;
+  # Disable "Displays have separate Spaces", recommended by AeroSpace
+  system.defaults.spaces.spans-displays = true;
 
   system.primaryUser = "mae";
 
