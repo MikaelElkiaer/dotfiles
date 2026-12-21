@@ -14,9 +14,8 @@
     # - use `homebrew.casks` instead
   ];
 
-  # Manage Homebrew
-  # - needs to be installed manually
-  # - e.g. `bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"`
+  # Manage Homebrew packages
+  # - Homebrew itself is installed by nix-homebrew, see flake.nix
   homebrew = {
     enable = true;
     brews = [

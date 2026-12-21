@@ -11,6 +11,7 @@
       url = "github:LnL7/nix-darwin";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    nix-homebrew.url = "github:zhaofengli/nix-homebrew";
 
     # Home Manager
     home-manager = {
@@ -46,6 +47,7 @@
       self,
       nixpkgs,
       nix-darwin,
+      nix-homebrew,
       home-manager,
       nix-index-database,
       dagger,
@@ -192,6 +194,16 @@
               users.users.${info.username} = {
                 name = info.username;
                 home = info.homeDirectory;
+              };
+            }
+            nix-homebrew.darwinModules.nix-homebrew
+            {
+              # Install and manage Homebrew itself
+              nix-homebrew = {
+                enable = true;
+                user = info.username;
+                # Take over the existing manual Homebrew installation
+                autoMigrate = true;
               };
             }
             home-manager.darwinModules.home-manager
