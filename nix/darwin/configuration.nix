@@ -6,15 +6,10 @@
 
   environment.shells = [ "/Users/mae/.nix-profile/bin/bash" ];
 
-  # List packages installed in system profile. To search by name, run:
-  # $ nix-env -qaP | grep wget
   environment.systemPackages = [
-    # WARN: Desktop applications installed this way will not appear in Spotlight
-    # - see https://github.com/nix-darwin/nix-darwin/issues/1576
-    # - use `homebrew.casks` instead
   ];
 
-  # Manage Homebrew packages
+  # INFO: Manage Homebrew packages
   # - Homebrew itself is installed by nix-homebrew, see flake.nix
   homebrew = {
     enable = true;
@@ -35,12 +30,16 @@
       "kitty"
       "podman-desktop"
     ];
+    # INFO: Manage some of homebrew outside nix-darwin,
+    # in a file `~/.Brewfile.local`, e.g.:
+    #
+    # ```ruby
+    # vi:set ft=ruby:
+    #
+    # tap some-owner/some-repo, trusted: true
+    # brew some-owner/some-repo/some-brew, trusted: true
+    # ```
     extraConfig = ''
-      # INFO: Manage some homebrew outside nix-darwin, e.g.:
-      # ```ruby
-      # tap some-owner/some-repo, trusted: true
-      # brew some-owner/some-repo/some-brew, trusted: true
-      # ```
       local_brewfile = File.expand_path("~/.Brewfile.local")
       instance_eval(File.read(local_brewfile)) if File.exist?(local_brewfile)
     '';
