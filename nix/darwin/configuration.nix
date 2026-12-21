@@ -69,6 +69,14 @@
     settings = builtins.fromTOML (builtins.readFile ./aerospace.toml);
   };
 
+  # Borders around the focused window, in gruvbox purple
+  services.jankyborders = {
+    enable = true;
+    active_color = "0xffd3869b";
+    inactive_color = "0x00000000";
+    hidpi = true;
+  };
+
   system.defaults.dock.autohide = true;
   system.defaults.NSGlobalDomain._HIHideMenuBar = true;
 
