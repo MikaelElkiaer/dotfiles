@@ -1,7 +1,4 @@
 {
-  "permissions": {
-    "defaultMode": "default"
-  },
   "enabledPlugins": {
     "i-have-adhd@i-have-adhd": true,
     "ponytail@ponytail": true
