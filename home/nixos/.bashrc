@@ -17,7 +17,7 @@ esac
 shopt -s checkwinsize
 
 # make less more friendly for non-text input files, see lesspipe(1)
-[ -x /usr/bin/lesspipe ] && eval "$(SHELL=/bin/sh lesspipe)"
+[ "$(command -v lesspipe)" ] && eval "$(SHELL=/bin/sh lesspipe)"
 
 __prompt_reset="$(tput sgr0)"
 __prompt_blue="$(tput setaf 4)"
@@ -33,7 +33,7 @@ function __prompt_command {
   esac
 
   if [ -n "${force_color_prompt:-}" ]; then
-    if [ -x /usr/bin/tput ] && tput setaf 1 >&/dev/null; then
+    if [ "$(command -v tput)" ] && tput setaf 1 >&/dev/null; then
       # We have color support; assume it's compliant with Ecma-48
       # (ISO/IEC-6429). (Lack of such support is extremely rare, and such
       # a case would tend to support setf rather than setaf.)
@@ -69,7 +69,7 @@ function __prompt_command {
 PROMPT_COMMAND=__prompt_command
 
 # enable color support of ls and also add handy aliases
-if [ -x /usr/bin/dircolors ]; then
+if [ "$(command -v dircolors)" ]; then
   if [ -r ~/.dircolors ]; then
     eval "$(dircolors -b ~/.dircolors)"
   else
