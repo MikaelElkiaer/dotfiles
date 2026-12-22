@@ -121,6 +121,8 @@
         ".config/containers/auth.json"
         ".gitconfig"
         ".inputrc"
+        ".local/share/bash-completion/completions/ic-picker"
+        ".local/share/bash-completion/completions/k"
       ];
     in
     lib.genAttrs dirs (p: link p // { recursive = true; })
@@ -172,7 +174,21 @@
     enable = true;
     # don't put duplicate lines or lines starting with space in the history
     historyControl = [ "ignoreboth" ];
+    # Nix specifics first, so the portable ~/.bashrc_extra finds nix tools on PATH
     bashrcExtra = ''
+      if [[ $- == *i* ]]; then
+        # home.sessionVariables (non-login shells do not read ~/.profile themselves)
+        if [ -f ~/.profile ]; then
+          . ~/.profile
+        fi
+
+        # Nix and Home-Manager
+        # - also when after /bin: macOS path_helper moves system dirs first in nested login shells (e.g. tmux)
+        if [[ ":$PATH:" != *":$HOME/.nix-profile/bin:"* || ":$PATH:" == *":/bin:"*"$HOME/.nix-profile/bin:"* ]]; then
+          export PATH="$HOME/.nix-profile/bin:/run/current-system/sw/bin:$PATH"
+        fi
+      fi
+
       . ~/.bashrc_extra
     '';
   };

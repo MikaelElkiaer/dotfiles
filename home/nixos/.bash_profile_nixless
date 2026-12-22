@@ -1,0 +1,58 @@
+# shellcheck shell=bash
+# ~/.bash_profile_nixless: what nix/home/home.nix provides, for hosts without nix
+# - Link as ~/.bash_profile_nixless; ~/.bashrc sources ~/.bash_profile_* last
+# - Uses COMPLETION_PATH from ~/.bashrc
+
+###############
+# Shell options
+###############
+
+# don't put duplicate lines or lines starting with space in the history.
+# See bash(1) for more options
+HISTCONTROL=ignoreboth
+
+# append to the history file, don't overwrite it
+shopt -s histappend
+
+# for setting history length see HISTSIZE and HISTFILESIZE in bash(1)
+HISTSIZE=1000
+HISTFILESIZE=2000
+
+# check the window size after each command and, if necessary,
+# update the values of LINES and COLUMNS.
+shopt -s checkwinsize
+
+# If set, the pattern "**" used in a pathname expansion context will
+# match all files and zero or more directories and subdirectories.
+shopt -s globstar
+
+#############
+# Completions
+#############
+
+# Static completions from the dotfiles repo (home-manager links these on nix)
+__nixless_dir="$(dirname "$(realpath "${BASH_SOURCE[0]}")")"
+for f in "$__nixless_dir"/.local/share/bash-completion/completions/*; do
+  [ -L "$COMPLETION_PATH/${f##*/}" ] || ln -sf "$f" "$COMPLETION_PATH/${f##*/}"
+done
+unset __nixless_dir
+
+# Generated completions (nix packages ship these)
+# - cached for lazy loading, regenerated when the tool binary is newer than the cache
+function _add_completion() {
+  local bin
+  bin="$(command -v "$1")" || return 0
+  if ! [ -s "$COMPLETION_PATH/$1" ] || [ "$bin" -nt "$COMPLETION_PATH/$1" ]; then
+    eval "$2" >"$COMPLETION_PATH/$1"
+  fi
+}
+
+_add_completion kubectl "kubectl completion bash"
+# [dagger](https://github.com/dagger/dagger)
+_add_completion dagger "dagger completion bash"
+# [bws](https://bitwarden.com/products/secrets-manager/)
+_add_completion bws "bws completions bash"
+# [ic](https://github.com/containdk/ic)
+_add_completion ic "ic completion bash"
+
+unset -f _add_completion

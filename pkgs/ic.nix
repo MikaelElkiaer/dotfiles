@@ -1,7 +1,9 @@
 {
   lib,
+  stdenv,
   buildGo127Module,
   fetchFromGitHub,
+  installShellFiles,
 }:
 
 buildGo127Module rec {
@@ -21,6 +23,12 @@ buildGo127Module rec {
     "-w"
     "-X=main.version=${version}"
   ];
+
+  nativeBuildInputs = [ installShellFiles ];
+
+  postInstall = lib.optionalString (stdenv.buildPlatform.canExecute stdenv.hostPlatform) ''
+    installShellCompletion --cmd ic --bash <($out/bin/ic completion bash)
+  '';
 
   meta = {
     description = "Inventory CLI";

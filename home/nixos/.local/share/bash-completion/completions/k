@@ -1,0 +1,8 @@
+# shellcheck shell=bash
+# Completion for `alias k=kubectl` (see ~/.bashrc)
+if declare -F _comp_load >/dev/null 2>&1; then
+  _comp_load kubectl
+elif declare -F _completion_loader >/dev/null 2>&1; then
+  _completion_loader kubectl
+fi
+complete -o default -F __start_kubectl k
