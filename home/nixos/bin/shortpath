@@ -12,7 +12,7 @@ function shortpath() {
   local no_short=0
   local path=""
 
-  [[ -v NOSHORT ]] && no_short=1
+  [[ -n ${NOSHORT+x} ]] && no_short=1
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
