@@ -140,11 +140,11 @@ function _add_completion() {
 # - symlink into completions directory for lazy loading
 if [ -d /opt/homebrew/etc/bash_completion.d ]; then
   for f in /opt/homebrew/etc/bash_completion.d/*; do
-    name="$(basename "$f")"
+    name="${f##*/}"
     if [ "$name" == "lpass_bash_completion" ]; then
       name="lpass"
     fi
-    ln -sf "$f" "$COMPLETION_PATH/$name"
+    [ -L "$COMPLETION_PATH/$name" ] || ln -sf "$f" "$COMPLETION_PATH/$name"
   done
 fi
 
