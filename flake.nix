@@ -201,8 +201,6 @@
               nix-homebrew = {
                 enable = true;
                 user = info.username;
-                # Take over the existing manual Homebrew installation
-                autoMigrate = true;
               };
             }
             home-manager.darwinModules.home-manager
