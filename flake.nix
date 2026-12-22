@@ -31,8 +31,7 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     dagger = {
-      # WARN: Locked to this commit to avoid upgrade to v1.0.0-beta
-      url = "github:dagger/nix/f01f6dd5264e96540cf0ed21c7fcc8cd743fb97d";
+      url = "github:dagger/nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     sofka = {

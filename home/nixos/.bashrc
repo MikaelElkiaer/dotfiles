@@ -210,7 +210,7 @@ fi
 
 # [dagger](https://github.com/dagger/dagger)
 if [ "$(command -v dagger)" ]; then
-  _add_completion dagger "dagger completion bash --silent"
+  _add_completion dagger "dagger completion bash"
 fi
 
 if [ "$(command -v nvim)" ]; then
