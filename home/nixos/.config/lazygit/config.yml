@@ -1,3 +1,5 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/jesseduffield/lazygit/master/schema/config.json
+
 # Avoid accidentally quitting - use ^C instead
 confirmOnQuit: true
 # Full-screen diffview-plus.nvim; diffview is interactive, so it can't be a diffRenderer
@@ -27,3 +29,6 @@ gui:
   theme:
     selectedLineBgColor:
       - black
+
+update:
+  method: never
