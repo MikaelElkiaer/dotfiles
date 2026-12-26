@@ -135,7 +135,7 @@ jobs:
           # No mapfile: macOS runners ship bash 3.2
           targets=()
           while IFS= read -r t; do targets+=("$t"); done < <(jq -r '.[]' <<<"$TARGETS")
-          nix build --no-link --print-build-logs "${targets[@]}"
+          nix build --keep-going --no-link "${targets[@]}"
   check:
     name: Nix Build # the check the ruleset requires
     needs: [discover, build]
