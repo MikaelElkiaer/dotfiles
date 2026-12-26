@@ -69,6 +69,7 @@
     lazygit
     ncurses
     nix-init
+    nix-output-monitor
     nix-prefetch-git
     nodejs
     podman
