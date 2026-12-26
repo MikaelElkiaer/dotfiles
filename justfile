@@ -48,7 +48,8 @@ commit-diff:
 
     diff="$(nix-diff-summary HEAD)"
 
-    git commit --template=<(echo ""; echo; echo "$diff")
+    # scissors: keep the diff's `#` headers, strip only git's own comments below the scissors line
+    git commit --cleanup=scissors --template=<(echo ""; echo; echo "$diff")
 
 # Pull private files listed in ~/.dotfiles from the password manager
 secrets-pull:
