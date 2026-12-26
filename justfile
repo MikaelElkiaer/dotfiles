@@ -63,6 +63,29 @@ switch:
     @echo "[INF] Switching to new configuration for {{flake_target}}..."
     {{switch_cmd}}
 
+# Build without applying, like CI: the current host, or a package (system defaults to the current one)
+build package="" system="":
+    #!/usr/bin/env bash
+    set -Eeuo pipefail
+
+    if [ -n "{{package}}" ]; then
+        system="{{system}}"
+        [ -n "$system" ] || system="$(nix eval --impure --raw --expr builtins.currentSystem)"
+        target=".#packages.$system.{{package}}"
+    elif [ -n "{{system}}" ]; then
+        echo "[ERR] A system needs a package: just build <package> {{system}}" >&2
+        exit 1
+    elif [ "{{system_os}}" = "Darwin" ]; then
+        target='.#darwinConfigurations."{{hostname}}".system'
+    elif [ "{{is_nixos}}" = "true" ]; then
+        target='.#nixosConfigurations."{{hostname}}".config.system.build.toplevel'
+    else
+        target='.#homeConfigurations."{{user}}@{{hostname}}".activationPackage'
+    fi
+
+    echo "[INF] Building $target..."
+    nom build --keep-going --no-link "$target"
+
 # Update root flake, then diff/commit (CI's nix-build run is the build check)
 update:
     #!/usr/bin/env bash
