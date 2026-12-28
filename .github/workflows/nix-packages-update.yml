@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: read # pushes and PRs use UPDATE_PAT: checks on PRs made with GITHUB_TOKEN wait for manual approval
+  pull-requests: read # is the update PR still open
 
 jobs:
   discover-packages:
@@ -56,8 +57,19 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
       - name: Create Package Update Branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: nix-update-${{ matrix.package }}
         run: |
-          git checkout -b "nix-update-${{ matrix.package }}"
+          # Continue an open PR's branch, so commits pushed to it (e.g. overlay fixes) survive;
+          # otherwise start fresh from main. Both rewrite the remote branch, so pushes use --force-with-lease.
+          if [ -n "$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number')" ]; then
+            git checkout -b "$BRANCH" "origin/$BRANCH"
+            git rebase origin/main
+            echo "CONTINUE=true" >> "$GITHUB_ENV"
+          else
+            git checkout -b "$BRANCH"
+          fi
       - name: Add bin to PATH
         run: echo "${{ github.workspace }}/home/nixos/bin" >> $GITHUB_PATH
       - name: Install required packages via Nix
@@ -79,11 +91,13 @@ jobs:
           git fetch origin main
           BRANCH="nix-update-${{ matrix.package }}"
 
-          if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
+          base=origin/main
+          [ "${CONTINUE:-}" = true ] && base="origin/$BRANCH"
+          if [ "$(git rev-parse HEAD)" != "$(git rev-parse "$base")" ]; then
             echo "changes_found=true" >> "$GITHUB_OUTPUT"
             echo "Pushing changes to origin/$BRANCH..."
             gh auth setup-git
-            git push origin "$BRANCH" --force
+            git push --force-with-lease origin "$BRANCH"
           else
             echo "changes_found=false" >> "$GITHUB_OUTPUT"
             echo "No changes were committed for ${{ matrix.package }}."
@@ -94,8 +108,8 @@ jobs:
           GH_TOKEN: ${{ secrets.UPDATE_PAT }}
         run: |
           BRANCH="nix-update-${{ matrix.package }}"
-          git log -1 --format=%s > pr_title.txt
-          if [ -s pr_body.md ]; then cp pr_body.md pr_body.txt; else git log -1 --format=%b > pr_body.txt; fi
+          git log -1 --grep='^chore(deps): Update' --format=%s > pr_title.txt
+          if [ -s pr_body.md ]; then cp pr_body.md pr_body.txt; else git log -1 --grep='^chore(deps): Update' --format=%b > pr_body.txt; fi
 
           PR_EXISTS=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number')
 

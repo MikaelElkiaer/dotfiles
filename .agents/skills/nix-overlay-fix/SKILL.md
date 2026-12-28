@@ -164,8 +164,8 @@ Then push to the PR branch, so the Nix Build workflow re-runs. That run is the
 real check, especially for systems you couldn't build locally. Pushing is visible
 to others, so confirm with the user first unless they already asked for a push.
 
-The update workflows rebuild their branch from `main` and force-push it every night.
-Tell the user to merge the PR before the next run, or the overlay is lost.
+While the PR is open, the update workflows add their nightly commits on top of the
+branch (rebased onto `main`), so the overlay survives until the PR is squash-merged.
 
 ## Report
 
