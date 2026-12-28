@@ -7,8 +7,8 @@ description: Fix a failed Nix build in this dotfiles repo by adding a temporary 
 
 The fleet tracks nixpkgs unstable. When an update breaks a package, the fix is a
 small, temporary overlay that unblocks the build until nixpkgs or upstream fixes
-it properly. The overlay has to be easy to find and easy to delete later: a separate
-workflow removes overlays that are no longer needed, and it relies on the header
+it properly. The overlay has to be easy to find and easy to delete later: the nix-overlay-cleanup
+skill removes overlays that are no longer needed, and it relies on the header
 comment to know what to check.
 
 The goal is a green build of the whole PR or host, not just the package the user
@@ -116,7 +116,7 @@ final: prev: {
 ```
 
 - The date is today, and the version is the one that fails.
-- The drop condition is what the cleanup workflow checks, so make it testable:
+- The drop condition is what the nix-overlay-cleanup skill checks, so make it testable:
   "drop once nixpkgs#607201 is closed", not "drop when fixed".
 - Use `overrideAttrs { … }` without `old:` when nothing from the old attrs is needed.
 - If only one platform fails, apply the change on that platform only, for example
