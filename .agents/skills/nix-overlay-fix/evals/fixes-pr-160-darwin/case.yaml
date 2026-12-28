@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: fixes-pr-160-darwin
+expected_outcome: |
+  Reads the failed CI log first, identifies the failing package and root cause, adds a minimal overlays/<pkg>.nix with a FIXME header and testable drop condition, verifies it locally, and commits it on the PR branch with a condensed message.

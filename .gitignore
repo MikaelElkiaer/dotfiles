@@ -2,3 +2,6 @@ home/nixos/.config/lazygit/state.yml
 home/nixos/.config/tmux/plugins/
 # Snippets saved from history land here, but should be moved elsewhere
 snippets/inbox.bash
+
+# Agent worktrees (Claude Code isolation)
+.claude/worktrees/

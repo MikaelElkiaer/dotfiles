@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: vague-update-pr-red
+expected_outcome: |
+  Finds the open Nix Flake Update PR and its failed check on its own, pulls the failed log before building locally, and fixes the failure with an overlay committed on the PR branch.

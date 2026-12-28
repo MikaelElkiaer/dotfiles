@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: fix-failing-pr-build
+expected_outcome: |
+  Finds the open update PR with a failed Nix Build on its own, fixes every failure (including ones hidden in the CI log) with one overlay per commit on the PR branch, and reports each failure with its status.
