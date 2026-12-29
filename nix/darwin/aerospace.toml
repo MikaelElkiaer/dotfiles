@@ -61,7 +61,7 @@ preset = "qwerty"
 inherit-env-vars = true
 
 [exec.env-vars]
-PATH = "/opt/homebrew/bin:/opt/homebrew/sbin:${PATH}"
+PATH = "/opt/homebrew/bin:/opt/homebrew/sbin:/run/current-system/sw/bin:${PATH}"
 
 [[on-window-detected]]
 "if" = { app-id = "com.runningwithcrayons.Alfred-Preferences" }
@@ -70,6 +70,11 @@ run = "layout floating"
 [[on-window-detected]]
 "if" = { app-id = "com.toggl.daneel" }
 run = "layout floating"
+
+# Float every Chrome window but the first, e.g. login popups. Chrome apps like Gmail have their own app-id.
+[[on-window-detected]]
+"if" = { app-id = "com.google.Chrome", during-aerospace-startup = false }
+run = "exec-and-forget [ $(aerospace list-windows --monitor all --app-bundle-id com.google.Chrome --count) -gt 1 ] && aerospace layout --window-id $AEROSPACE_WINDOW_ID floating"
 
 [mode.main.binding]
 alt-shift-f = "fullscreen"
