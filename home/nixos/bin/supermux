@@ -657,8 +657,7 @@ function mode_zoxide {
     --display 2 \
     --order-by 3 \
     --order-opts "-n -r" \
-    --output 1 \
-    --no-sort
+    --output 1
   mode_preview 'test -f {1}/README.md && nvimpager -c {1}/README.md +"set ft=markdown" || test -f {1}/readme.md && nvimpager -c {1}/readme.md +"set ft=markdown" || tree -a -C -I .git -L 4 {1} 2>/dev/null || ls -la {1}'
 
   mode_action enter   "nvim"    become "zoxide_open {1} 'nvim -c \":lua require(\\\"session\\\").load()\"'"
