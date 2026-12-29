@@ -4,6 +4,32 @@
   ...
 }:
 
+let
+  # Shadows macOS `open`: new Chrome window, floated in AeroSpace
+  openLoginWindow = pkgs.writeShellApplication {
+    name = "open";
+    runtimeInputs = [ pkgs.aerospace ];
+    text = ''
+      # The login must still open when AeroSpace is not running
+      aerospace layout floating --for-next-detected-window || true
+      /usr/bin/open -na "Google Chrome" --args --new-window "$@"
+    '';
+  };
+
+  # Both kubelogins open the browser by running `open` from PATH
+  withLoginWindow =
+    pkg:
+    pkgs.symlinkJoin {
+      inherit (pkg) name;
+      paths = [ pkg ];
+      nativeBuildInputs = [ pkgs.makeWrapper ];
+      postBuild = ''
+        for bin in $out/bin/*; do
+          wrapProgram "$bin" --prefix PATH : ${openLoginWindow}/bin
+        done
+      '';
+    };
+in
 {
   home.packages = with pkgs; [
     autossh
@@ -19,12 +45,14 @@
     jsonnet
     jsonnet-bundler
     kubectl-slice
-    kubelogin # Azure
-    kubelogin-oidc
+    (withLoginWindow kubelogin) # Azure
+    (withLoginWindow kubelogin-oidc)
     oras # OCI registry client
   ];
 
   home.sessionVariables = {
+    # Azure kubelogin: browser instead of device code, overrides `--login` in kubeconfigs
+    AAD_LOGIN_METHOD = "interactive";
     XDG_CACHE_HOME = "${homeDirectory}/.cache";
     XDG_CONFIG_HOME = "${homeDirectory}/.config";
     XDG_DATA_HOME = "${homeDirectory}/.local/share";
