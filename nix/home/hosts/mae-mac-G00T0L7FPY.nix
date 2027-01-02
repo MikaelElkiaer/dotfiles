@@ -38,7 +38,6 @@ in
     claude-code
     crane
     cilium-cli
-    code-review-graph
     grizzly # Grafana manager - with jsonnet support
     hubble # Cilium debugging
     ic
