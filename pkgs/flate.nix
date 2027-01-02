@@ -7,17 +7,17 @@
 
 buildGoModule (finalAttrs: {
   pname = "flate";
-  version = "0.8.3";
+  version = "0.8.4";
   __structuredAttrs = true;
 
   src = fetchFromGitHub {
     owner = "home-operations";
     repo = "flate";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-IaeXweecguO3JPJoZOLTgsr1TBrGIpYbC0CieRLxero=";
+    hash = "sha256-849pEoUXtzAmMckAsb2ZXOSmCkVXYMy/4GdyLj8abBM=";
   };
 
-  vendorHash = "sha256-sh9RIFVyJ/mPm73pOPdxFEReM4ZEO3kXaE3+dqn0ZxA=";
+  vendorHash = "sha256-o2K/4eKq7RRmxnU84u2pVGzlZMUIvOA0gWA1jCNl07k=";
 
   ldflags = [
     "-s"
